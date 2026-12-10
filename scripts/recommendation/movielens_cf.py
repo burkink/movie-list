@@ -55,8 +55,7 @@ class MovieLensCF:
         # Check if dataset exists
         if not self.movielens_path.exists():
             raise FileNotFoundError(
-                f"MovieLens dataset not found at {self.movielens_path}\n"
-                "Run: python scripts/download_movielens.py"
+                f"MovieLens dataset not found at {self.movielens_path}\nRun: python scripts/download_movielens.py"
             )
 
         # Load ratings (userId::movieId::rating::timestamp)
@@ -106,9 +105,7 @@ class MovieLensCF:
         print(f"  - {len(self.movies_df)} movies")
         print(f"  - {self.ratings_df['userId'].n_unique()} users")
 
-    def map_my_movies_to_movielens(
-        self, my_movies_df: pl.DataFrame
-    ) -> Dict[str, Dict[str, any]]:
+    def map_my_movies_to_movielens(self, my_movies_df: pl.DataFrame) -> Dict[str, Dict[str, any]]:
         """
         Map user's watched movies to MovieLens movie IDs via IMDB ID.
 
@@ -160,9 +157,7 @@ class MovieLensCF:
         unique_movies, movie_idx = np.unique(movie_ids, return_inverse=True)
 
         self.idx_to_movie_id = unique_movies
-        self.movie_id_to_idx = {
-            int(movie_id): idx for idx, movie_id in enumerate(unique_movies)
-        }
+        self.movie_id_to_idx = {int(movie_id): idx for idx, movie_id in enumerate(unique_movies)}
 
         return sparse.csr_matrix(
             (confidence, (user_idx, movie_idx)),
@@ -177,9 +172,7 @@ class MovieLensCF:
         if not force_retrain and model_path.exists() and movie_ids_path.exists():
             self.als_model = AlternatingLeastSquares.load(str(model_path))
             self.idx_to_movie_id = np.load(movie_ids_path)
-            self.movie_id_to_idx = {
-                int(movie_id): idx for idx, movie_id in enumerate(self.idx_to_movie_id)
-            }
+            self.movie_id_to_idx = {int(movie_id): idx for idx, movie_id in enumerate(self.idx_to_movie_id)}
             print(f"Loaded cached ALS model from {model_path}")
             return self.als_model
 
@@ -204,9 +197,7 @@ class MovieLensCF:
 
         return self.als_model
 
-    def _build_cold_start_vector(
-        self, my_movies_with_ratings: Dict[int, float]
-    ) -> sparse.csr_matrix | None:
+    def _build_cold_start_vector(self, my_movies_with_ratings: Dict[int, float]) -> sparse.csr_matrix | None:
         """Build a single-row sparse confidence vector for the user, in ALS item space."""
         item_idx, confidence = [], []
         for movie_id, rating in my_movies_with_ratings.items():
@@ -318,9 +309,7 @@ class MovieLensCF:
             print("Could not map any movies to MovieLens dataset")
             return []
 
-        my_movies_with_ratings = {
-            info["movieId"]: info["implicit_rating"] for info in movie_mapping.values()
-        }
+        my_movies_with_ratings = {info["movieId"]: info["implicit_rating"] for info in movie_mapping.values()}
 
         self._get_als_model()
 
@@ -329,19 +318,14 @@ class MovieLensCF:
             print("None of your movies are present in the ALS item space")
             return []
 
-        recommended_movie_ids, scores = self._recommend_movie_ids(
-            my_user_items, my_movies_with_ratings, top_n
-        )
+        recommended_movie_ids, scores = self._recommend_movie_ids(my_user_items, my_movies_with_ratings, top_n)
         stats_by_id = self._get_movielens_stats(recommended_movie_ids)
 
-        recs_with_details = pl.DataFrame(
-            {"movieId": recommended_movie_ids, "als_score": scores}
-        ).join(self.movies_df, on="movieId", how="left")
+        recs_with_details = pl.DataFrame({"movieId": recommended_movie_ids, "als_score": scores}).join(
+            self.movies_df, on="movieId", how="left"
+        )
 
-        return [
-            self._format_recommendation(row, stats_by_id)
-            for row in recs_with_details.iter_rows(named=True)
-        ]
+        return [self._format_recommendation(row, stats_by_id) for row in recs_with_details.iter_rows(named=True)]
 
 
 if __name__ == "__main__":

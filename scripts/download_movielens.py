@@ -47,9 +47,7 @@ def download_movielens(dataset: str = "ml-32m"):
     }
 
     if dataset not in datasets:
-        raise ValueError(
-            f"Unknown dataset: {dataset}. Choose from: {list(datasets.keys())}"
-        )
+        raise ValueError(f"Unknown dataset: {dataset}. Choose from: {list(datasets.keys())}")
 
     url = datasets[dataset]
     data_dir = settings.MOVIELENS_DATA_DIR

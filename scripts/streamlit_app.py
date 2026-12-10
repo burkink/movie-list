@@ -52,9 +52,7 @@ def create_and_push_movie_branch(movie_title, movie_year):
         try:
             from github_sync import create_pr_with_movie
 
-            success, result = create_pr_with_movie(
-                movie_title, movie_year, github_token
-            )
+            success, result = create_pr_with_movie(movie_title, movie_year, github_token)
             return success, result
         except Exception as e:
             st.warning(f"GitHub API failed: {e}. Trying local git...")
@@ -96,9 +94,7 @@ def create_and_push_movie_branch(movie_title, movie_year):
 
         # Create PR using GitHub CLI
         pr_title = f"Add movie: {movie_title} ({movie_year})"
-        pr_body = (
-            f"Automatically adding movie via Streamlit app.\n\n**Movie:** {movie_title}"
-        )
+        pr_body = f"Automatically adding movie via Streamlit app.\n\n**Movie:** {movie_title}"
 
         result = subprocess.run(
             [
@@ -207,19 +203,13 @@ with st.sidebar:
 
                             # Check if movie already exists
                             if imdb_id in existing_df["omdb_id"].to_list():
-                                st.warning(
-                                    f"⚠️ Movie '{movie_data['Title']}' already exists in your database!"
-                                )
+                                st.warning(f"⚠️ Movie '{movie_data['Title']}' already exists in your database!")
                             else:
                                 # Parse box office
                                 box_office = None
                                 if movie_data.get("BoxOffice") != "N/A":
                                     try:
-                                        box_office = int(
-                                            re.sub(
-                                                r"[^\d]", "", movie_data["BoxOffice"]
-                                            )
-                                        )
+                                        box_office = int(re.sub(r"[^\d]", "", movie_data["BoxOffice"]))
                                     except Exception:
                                         box_office = None
 
@@ -263,36 +253,24 @@ with st.sidebar:
                                 new_row_df = new_row_df.cast(existing_df.schema)
 
                                 # Concatenate
-                                new_df = pl.concat(
-                                    [existing_df, new_row_df], how="vertical"
-                                )
+                                new_df = pl.concat([existing_df, new_row_df], how="vertical")
 
                                 # If authenticated, push to GitHub
                                 if is_authenticated:
                                     # Save to parquet
                                     new_df.write_parquet("./data/movies_df.parquet")
                                     st.info("📤 Pushing to GitHub...")
-                                    success, result = create_and_push_movie_branch(
-                                        movie_data["Title"], new_row["year"]
-                                    )
+                                    success, result = create_and_push_movie_branch(movie_data["Title"], new_row["year"])
                                     if success:
                                         st.success(
                                             f"✅ Successfully added '{movie_data['Title']}' ({new_row['year']})!"
                                         )
-                                        st.success(
-                                            f"🔗 PR created and auto-merged: {result}"
-                                        )
+                                        st.success(f"🔗 PR created and auto-merged: {result}")
                                     else:
-                                        st.warning(
-                                            f"✅ Movie added locally, but GitHub push failed: {result}"
-                                        )
+                                        st.warning(f"✅ Movie added locally, but GitHub push failed: {result}")
                                 else:
-                                    st.success(
-                                        f"✅ Successfully added '{movie_data['Title']}' ({new_row['year']})!"
-                                    )
-                                    st.info(
-                                        "💡 Login to automatically sync with GitHub"
-                                    )
+                                    st.success(f"✅ Successfully added '{movie_data['Title']}' ({new_row['year']})!")
+                                    st.info("💡 Login to automatically sync with GitHub")
 
                                 st.info("🔄 Refreshing page...")
                                 st.rerun()
@@ -357,23 +335,17 @@ if recommendations_path.exists():
                 detail_cols = st.columns([1, 2])
                 with detail_cols[0]:
                     if rec.get("poster_path"):
-                        poster_url = (
-                            f"https://image.tmdb.org/t/p/w500{rec['poster_path']}"
-                        )
+                        poster_url = f"https://image.tmdb.org/t/p/w500{rec['poster_path']}"
                         st.image(poster_url, width="stretch")
                     else:
                         st.info("No poster available")
                 with detail_cols[1]:
                     st.subheader(f"{rec['title']} ({rec['year']})")
-                    rating_str = (
-                        f"{rec['rating']:.1f}/10" if rec.get("rating") else "N/A"
-                    )
+                    rating_str = f"{rec['rating']:.1f}/10" if rec.get("rating") else "N/A"
                     st.write(f"⭐ {rating_str}")
 
                     genre_names = rec.get("genre_names") or [
-                        GENRE_ID_TO_NAME[gid]
-                        for gid in rec.get("genres", [])
-                        if gid in GENRE_ID_TO_NAME
+                        GENRE_ID_TO_NAME[gid] for gid in rec.get("genres", []) if gid in GENRE_ID_TO_NAME
                     ]
                     if genre_names:
                         st.write(f"**Genres:** {', '.join(genre_names)}")
@@ -422,9 +394,7 @@ if recommendations_path.exists():
                 for i, rec in enumerate(recommendations):
                     with st.container(width=150, key=f"rec_card_{i}"):
                         if rec.get("poster_path"):
-                            poster_url = (
-                                f"https://image.tmdb.org/t/p/w300{rec['poster_path']}"
-                            )
+                            poster_url = f"https://image.tmdb.org/t/p/w300{rec['poster_path']}"
                             st.image(poster_url, width="stretch")
                         else:
                             st.info("No poster available")
@@ -480,8 +450,7 @@ directors, counts = zip(*top_directors)
 
 # Get list of movies for each director
 director_movies = {
-    director: df[df["director"].str.contains(director, na=False)]["title"].tolist()
-    for director in directors
+    director: df[df["director"].str.contains(director, na=False)]["title"].tolist() for director in directors
 }
 hover_text = ["<br>".join(director_movies[director]) for director in directors]
 
@@ -496,9 +465,7 @@ fig = px.bar(
     hover_data={"Movies": hover_text},
 )
 # Optionally, set custom hovertemplate for better formatting
-fig.update_traces(
-    hovertemplate="<b>%{y}</b><br>Number of Movies: %{x}<br>Movies:<br>%{customdata[0]}"
-)
+fig.update_traces(hovertemplate="<b>%{y}</b><br>Number of Movies: %{x}<br>Movies:<br>%{customdata[0]}")
 
 with st.expander("Top Favourite Directors", expanded=False):
     st.plotly_chart(fig, width="stretch")
@@ -513,10 +480,7 @@ top_actors = collections.Counter(all_actors).most_common(15)
 actors, actor_counts = zip(*top_actors)
 
 # Get list of movies for each actor
-actor_movies = {
-    actor: df[df["actors"].str.contains(actor, na=False)]["title"].tolist()
-    for actor in actors
-}
+actor_movies = {actor: df[df["actors"].str.contains(actor, na=False)]["title"].tolist() for actor in actors}
 actor_hover_text = ["<br>".join(actor_movies[actor]) for actor in actors]
 
 fig_actors = px.bar(
@@ -528,9 +492,7 @@ fig_actors = px.bar(
     hover_name=actors,
     hover_data={"Movies": actor_hover_text},
 )
-fig_actors.update_traces(
-    hovertemplate="<b>%{y}</b><br>Number of Movies: %{x}<br>Movies:<br>%{customdata[0]}"
-)
+fig_actors.update_traces(hovertemplate="<b>%{y}</b><br>Number of Movies: %{x}<br>Movies:<br>%{customdata[0]}")
 
 with st.expander("Most Popular Actors", expanded=False):
     st.plotly_chart(fig_actors, width="stretch")
@@ -570,9 +532,7 @@ with st.expander("Distribution of Movie Release Years", expanded=False):
 
 
 # Most expensive movies
-expensive_movies = (
-    df[~df["box_office"].isna()].sort_values("box_office", ascending=False).head(15)
-)
+expensive_movies = df[~df["box_office"].isna()].sort_values("box_office", ascending=False).head(15)
 
 fig_expensive = px.bar(
     expensive_movies,
@@ -586,9 +546,7 @@ with st.expander("Most Grossing Movies", expanded=False):
     st.plotly_chart(fig_expensive, width="stretch")
 
 # Least expensive movies
-cheap_movies = (
-    df[~df["box_office"].isna()].sort_values("box_office", ascending=True).head(15)
-)
+cheap_movies = df[~df["box_office"].isna()].sort_values("box_office", ascending=True).head(15)
 
 fig_cheap = px.bar(
     cheap_movies,
