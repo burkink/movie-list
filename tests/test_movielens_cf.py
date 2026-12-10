@@ -2,7 +2,6 @@
 
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, Mock, patch
 
 import polars as pl
 import pytest
@@ -78,9 +77,7 @@ def sample_movielens_links():
 
 
 @pytest.fixture
-def mock_movielens_cf(
-    tmp_path, sample_movielens_ratings, sample_movielens_movies, sample_movielens_links
-):
+def mock_movielens_cf(tmp_path, sample_movielens_ratings, sample_movielens_movies, sample_movielens_links):
     """Create a mocked MovieLens CF model with test data."""
     movielens_dir = tmp_path / "movielens"
     movielens_dir.mkdir()
@@ -270,11 +267,7 @@ def test_year_parsing(mock_movielens_cf, sample_movielens_movies):
     year = None
     if "(" in title_with_year and ")" in title_with_year:
         try:
-            year = int(
-                title_with_year[
-                    title_with_year.rfind("(") + 1 : title_with_year.rfind(")")
-                ]
-            )
+            year = int(title_with_year[title_with_year.rfind("(") + 1 : title_with_year.rfind(")")])
         except ValueError:
             pass
 

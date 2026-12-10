@@ -21,9 +21,7 @@ class TMDBClient:
         self.movie = Movie()
         self.discover = Discover()
 
-    def get_movie_by_title(
-        self, title: str, year: Optional[int] = None
-    ) -> Optional[Dict]:
+    def get_movie_by_title(self, title: str, year: Optional[int] = None) -> Optional[Dict]:
         """Search for a movie by title and optionally year."""
         search = self.movie.search(title)
 
@@ -59,26 +57,14 @@ class TMDBClient:
 
         videos = getattr(details, "videos", None)
         video_results = list(videos.results) if videos and hasattr(videos, "results") else []
-        trailers = [
-            v
-            for v in video_results
-            if v.get("site") == "YouTube" and v.get("type") == "Trailer"
-        ]
+        trailers = [v for v in video_results if v.get("site") == "YouTube" and v.get("type") == "Trailer"]
         trailers.sort(key=lambda v: v.get("official", False), reverse=True)
-        trailer_url = (
-            f"https://www.youtube.com/watch?v={trailers[0]['key']}"
-            if trailers
-            else None
-        )
+        trailer_url = f"https://www.youtube.com/watch?v={trailers[0]['key']}" if trailers else None
 
         return {
-            "belongs_to_collection": bool(
-                getattr(details, "belongs_to_collection", None)
-            ),
+            "belongs_to_collection": bool(getattr(details, "belongs_to_collection", None)),
             "genre_names": [g["name"] for g in getattr(details, "genres", [])],
-            "countries": [
-                c["name"] for c in getattr(details, "production_countries", [])
-            ],
+            "countries": [c["name"] for c in getattr(details, "production_countries", [])],
             "director": ", ".join(directors) if directors else None,
             "cast": [p["name"] for p in cast_list[:5]],
             "trailer_url": trailer_url,
@@ -96,9 +82,7 @@ class TMDBClient:
         recommendations_list = list(recommendations) if recommendations else []
         return [self._format_movie_details(m) for m in recommendations_list[:limit]]
 
-    def discover_by_genres(
-        self, genre_ids: List[int], min_rating: float = 7.0, limit: int = 20
-    ) -> List[Dict]:
+    def discover_by_genres(self, genre_ids: List[int], min_rating: float = 7.0, limit: int = 20) -> List[Dict]:
         """Discover movies by genre IDs with minimum rating."""
         movies = self.discover.discover_movies(
             {
@@ -112,9 +96,7 @@ class TMDBClient:
         movies_list = list(movies) if movies else []
         return [self._format_movie_details(m) for m in movies_list[:limit]]
 
-    def discover_popular_recent(
-        self, min_year: int = 2020, limit: int = 50
-    ) -> List[Dict]:
+    def discover_popular_recent(self, min_year: int = 2020, limit: int = 50) -> List[Dict]:
         """Discover popular recent movies."""
         movies = self.discover.discover_movies(
             {
@@ -134,9 +116,7 @@ class TMDBClient:
             "tmdb_id": movie.id,
             "title": movie.title,
             "year": (
-                int(movie.release_date.split("-")[0])
-                if hasattr(movie, "release_date") and movie.release_date
-                else None
+                int(movie.release_date.split("-")[0]) if hasattr(movie, "release_date") and movie.release_date else None
             ),
             "genre_ids": movie.genre_ids if hasattr(movie, "genre_ids") else [],
             "rating": movie.vote_average if hasattr(movie, "vote_average") else None,
@@ -145,9 +125,7 @@ class TMDBClient:
             "poster_path": movie.poster_path if hasattr(movie, "poster_path") else None,
         }
 
-    def enrich_watched_movies_with_tmdb_ids(
-        self, movies_df: pl.DataFrame
-    ) -> pl.DataFrame:
+    def enrich_watched_movies_with_tmdb_ids(self, movies_df: pl.DataFrame) -> pl.DataFrame:
         """Add TMDB IDs to watched movies dataframe."""
         tmdb_ids = []
 

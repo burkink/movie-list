@@ -74,9 +74,7 @@ def create_pr_with_movie(
 **Year:** {movie_year}
 """
 
-        pr = repo.create_pull(
-            title=pr_title, body=pr_body, head=branch_name, base="main"
-        )
+        pr = repo.create_pull(title=pr_title, body=pr_body, head=branch_name, base="main")
 
         # Enable auto-merge if available
         try:

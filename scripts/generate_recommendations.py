@@ -45,11 +45,7 @@ def enrich_cf_recommendations_with_tmdb(cf_recs: list, tmdb_client: TMDBClient) 
                     "title": str(rec["title"]),
                     "year": int(rec["year"]) if rec["year"] else None,
                     "tmdb_id": int(tmdb_movie["tmdb_id"]),
-                    "rating": (
-                        float(tmdb_movie["rating"])
-                        if tmdb_movie.get("rating")
-                        else None
-                    ),
+                    "rating": (float(tmdb_movie["rating"]) if tmdb_movie.get("rating") else None),
                     "genres": list(tmdb_movie.get("genre_ids", [])),
                     "genre_names": extra["genre_names"],
                     "countries": extra["countries"],
@@ -91,9 +87,7 @@ def update_recommended_history(recs: list) -> None:
         history[key] = {
             "title": rec["title"],
             "year": rec["year"],
-            "first_recommended_at": history.get(key, {}).get(
-                "first_recommended_at", timestamp
-            ),
+            "first_recommended_at": history.get(key, {}).get("first_recommended_at", timestamp),
         }
 
     settings.RECOMMENDATIONS_DIR.mkdir(parents=True, exist_ok=True)
@@ -154,12 +148,8 @@ def generate_recommendations(top_n: int = 5):
         if cf_recs_raw:
             # Enrich with TMDB data (required - only movies with posters are included)
             tmdb_client = TMDBClient()
-            recommendations = enrich_cf_recommendations_with_tmdb(
-                cf_recs_raw, tmdb_client
-            )
-            print(
-                f"\n✓ Generated {len(recommendations)} CF recommendations with TMDB posters"
-            )
+            recommendations = enrich_cf_recommendations_with_tmdb(cf_recs_raw, tmdb_client)
+            print(f"\n✓ Generated {len(recommendations)} CF recommendations with TMDB posters")
         else:
             print("\n⚠ No CF recommendations generated")
             return []
@@ -175,9 +165,7 @@ def generate_recommendations(top_n: int = 5):
     recommendations = filter_recs(recommendations, top_n, history)
 
     if not recommendations:
-        print(
-            "\nNo recommendations generated. Please check your data and API configuration."
-        )
+        print("\nNo recommendations generated. Please check your data and API configuration.")
         return []
 
     save_recommendations(recommendations)

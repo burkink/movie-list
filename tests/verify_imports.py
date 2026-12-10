@@ -12,12 +12,15 @@ def main():
     """Test that all critical imports work."""
     try:
         from tmdb_client import GENRE_MAP, TMDBClient  # noqa: F401
+
         print("✅ tmdb_client imports successful")
 
         from recommendation.movielens_cf import MovieLensCF  # noqa: F401
+
         print("✅ movielens_cf imports successful")
 
         from generate_recommendations import generate_recommendations  # noqa: F401
+
         print("✅ generate_recommendations imports successful")
 
         print("\n✅ All critical imports verified!")

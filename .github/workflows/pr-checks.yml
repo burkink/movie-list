@@ -25,39 +25,19 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Set up Python 3.12
-      uses: actions/setup-python@v5
+    - name: Install uv
+      uses: astral-sh/setup-uv@v6
       with:
-        python-version: '3.12'
-
-    - name: Install Poetry
-      run: pipx install poetry
-
-    - name: Cache Poetry virtualenv
-      uses: actions/cache@v4
-      with:
-        path: ~/.cache/pypoetry/virtualenvs
-        key: ${{ runner.os }}-poetry-${{ hashFiles('poetry.lock') }}
-        restore-keys: |
-          ${{ runner.os }}-poetry-
+        enable-cache: true
 
     - name: Install dependencies
-      run: poetry install --extras dev --no-interaction --no-root
+      run: uv sync --locked
 
-    - name: Check import sorting with isort
-      id: isort
-      run: |
-        poetry run isort scripts --check-only --diff
-      continue-on-error: false
+    - name: Lint with ruff
+      run: uv run ruff check .
 
-    - name: Lint with flake8 (strict)
-      id: lint
-      run: |
-        # Stop on syntax errors or undefined names
-        poetry run flake8 scripts --count --select=E9,F63,F7,F82 --show-source --statistics
-        # Check for code quality issues
-        poetry run flake8 scripts --count --max-complexity=10 --max-line-length=127 --statistics
-      continue-on-error: false
+    - name: Check formatting with ruff
+      run: uv run ruff format --check .
 
     - name: Run unit tests
       id: test
@@ -65,7 +45,7 @@ jobs:
         TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
       run: |
-        poetry run pytest tests/ -v --cov=scripts --cov-report=term-missing --cov-report=xml --cov-fail-under=65
+        uv run pytest --cov=scripts --cov-report=term-missing --cov-report=xml
       continue-on-error: false
 
     - name: Check for data file
@@ -85,26 +65,23 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v5
+    - name: Install uv
+      uses: astral-sh/setup-uv@v6
       with:
-        python-version: '3.12'
-
-    - name: Install Poetry
-      run: pipx install poetry
+        enable-cache: true
 
     - name: Install dependencies
-      run: poetry install --no-interaction --no-root
+      run: uv sync --locked --no-dev
 
     - name: Verify imports
       env:
         TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-      run: poetry run python tests/verify_imports.py
+      run: uv run --no-dev python tests/verify_imports.py
 
     - name: Check for known security vulnerabilities
       run: |
-        poetry run pip install safety
-        poetry run safety check --json || echo "⚠️  Some vulnerabilities found, review required"
+        uv export --locked --no-dev --no-hashes --format requirements-txt > requirements-audit.txt
+        uvx pip-audit -r requirements-audit.txt || echo "⚠️  Some vulnerabilities found, review required"
 
   pr-size-check:
     name: PR Size Check

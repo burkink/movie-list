@@ -90,7 +90,7 @@ Retraining runs on a schedule (`scripts/scheduled_retrain.sh`) so recommendation
 The Streamlit dashboard includes a password-protected "add movie" form. Submitting it:
 1. Calls `scripts/github_sync.py` (PyGithub) to commit the updated `movies_df.parquet` to a new branch.
 2. Opens a pull request against `main`.
-3. GitHub Actions (`.github/workflows/pr-checks.yml`) lints (`flake8`/`isort`) and runs the test suite (`pytest`) on the PR.
+3. GitHub Actions (`.github/workflows/pr-checks.yml`) lints and checks formatting (`ruff`) and runs the test suite (`pytest`) on the PR.
 4. Once merged, Streamlit Cloud redeploys automatically with the new data.
 
 ### Tech Stack
@@ -102,5 +102,19 @@ The Streamlit dashboard includes a password-protected "add movie" form. Submitti
 | APIs | OMDB, TMDB |
 | Dashboard | Streamlit, Plotly |
 | Git automation | PyGithub |
-| CI | GitHub Actions (flake8, isort, pytest) |
-| Package management | Poetry |
+| CI | GitHub Actions (ruff, pytest) |
+| Package management | uv |
+
+### Development
+
+The project uses [uv](https://docs.astral.sh/uv/) for Python and dependencies (Python version pinned in `.python-version`).
+
+```bash
+uv sync                      # create .venv with app + dev dependencies
+uv sync --group notebooks    # also install Jupyter kernel support for notebooks/
+uv run streamlit run scripts/streamlit_app.py
+./scripts/lint.sh            # ruff lint, ruff format check, pytest with coverage (same as CI)
+./scripts/fix.sh             # apply ruff fixes and formatting
+```
+
+Add a dependency with `uv add <package>` (or `uv add --dev <package>` for tooling); commit the updated `uv.lock`.
