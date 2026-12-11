@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+/* Theme is a data attribute on <html>, set before paint by the inline script in layout.tsx. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+[data-theme="light"] {
+  --background: #f6f4ef;
+  --foreground: #1a1916;
+  --muted: #6f6b62;
+  --rule: #dcd8ce;
+  --surface: #ebe8e0;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --background: #0f0f0e;
+  --foreground: #ece9e2;
+  --muted: #8d897f;
+  --rule: #2a2926;
+  --surface: #191917;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-surface: var(--surface);
+  --font-sans: var(--font-inter);
+  --font-serif: var(--font-instrument-serif);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* Keep anchored section headings clear of the sticky nav. */
+section[id] {
+  scroll-margin-top: 4.5rem;
+}
