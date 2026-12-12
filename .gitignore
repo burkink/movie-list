@@ -227,3 +227,5 @@ logs/
 !data/recommendations/.gitkeep
 !models/.gitkeep
 !logs/.gitkeep
+# Python ignores lib/ above; the web app keeps code in src/lib
+!web/src/lib/
