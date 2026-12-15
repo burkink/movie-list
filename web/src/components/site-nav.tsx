@@ -1,3 +1,4 @@
+import { AuthControls } from "./auth-controls";
 import { ThemeToggle } from "./theme-toggle";
 
 export const NAV_LINKS = [
@@ -26,7 +27,10 @@ export function SiteNav() {
             </li>
           ))}
         </ul>
-        <ThemeToggle />
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <AuthControls />
+        </div>
       </nav>
     </header>
   );
