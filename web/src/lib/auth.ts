@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { oAuthProxy } from "better-auth/plugins";
+import { eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import * as schema from "@/db/schema";
@@ -39,7 +40,19 @@ export const auth = betterAuth({
     github: {
       clientId: process.env.GITHUB_CLIENT_ID ?? "",
       clientSecret: process.env.GITHUB_CLIENT_SECRET ?? "",
-      mapProfileToUser: (profile) => ({ githubId: String(profile.id) }),
+    },
+  },
+  databaseHooks: {
+    account: {
+      create: {
+        // Copy GitHub's user id onto the user row for requireOwner(). It can't come from
+        // mapProfileToUser: Better Auth drops provider-profile values for input: false fields,
+        // and input: true would let the client set it through update-user.
+        after: async (account) => {
+          if (account.providerId !== "github") return;
+          await db().update(schema.user).set({ githubId: account.accountId }).where(eq(schema.user.id, account.userId));
+        },
+      },
     },
   },
   plugins: [
