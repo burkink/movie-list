@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { authClient } from "@/lib/auth-client";
 import { NOT_OWNER_ERROR } from "@/lib/owner-gate";
@@ -67,17 +68,21 @@ export function AuthControls() {
           </button>
         )}
       </div>
-      {error ? (
-        <div
-          role="alert"
-          className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-md items-start justify-between gap-4 rounded-2xl border border-rule bg-surface px-4 py-3 text-sm shadow-lg"
-        >
-          <p>{error}</p>
-          <button type="button" onClick={dismissError} aria-label="Dismiss" className="text-muted hover:text-foreground">
-            ✕
-          </button>
-        </div>
-      ) : null}
+      {/* Portalled to <body>: the nav's backdrop-blur would otherwise trap position: fixed. */}
+      {error
+        ? createPortal(
+            <div
+              role="alert"
+              className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-md items-start justify-between gap-4 rounded-2xl border border-rule bg-surface px-4 py-3 text-sm shadow-lg"
+            >
+              <p>{error}</p>
+              <button type="button" onClick={dismissError} aria-label="Dismiss" className="text-muted hover:text-foreground">
+                ✕
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }
