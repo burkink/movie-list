@@ -4,7 +4,7 @@
 
 **Blocked by:** 02: Walking skeleton on Vercel
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 **Owner setup (manual):** create two GitHub OAuth apps (production callback and `localhost` callback), and add `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `OWNER_GITHUB_ID` to Vercel and the local env file.
 

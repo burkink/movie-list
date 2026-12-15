@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-progress
+**Status:** resolved
 
 **Owner setup (manual, before or during):** create the Vercel project linked to the repo (root directory `web/`), create the Neon project in US East with a dev branch, and add `DATABASE_URL` to Vercel (production → main branch, preview → dev branch).
 
@@ -12,9 +12,10 @@
 - [x] Drizzle schema and migrations create the app tables from spec §6.1. Running migrations against the Neon dev branch works from a clean checkout.
 - [x] The page renders all section anchors, and the nav links scroll to them. The layout is responsive from mobile to desktop.
 - [x] The theme toggle works, and the choice persists across reloads without a flash of the wrong theme.
-- [ ] Production deploys from `main`, and every PR gets a preview deploy wired to the Neon dev branch.
+- [x] Production deploys from `main`, and every PR gets a preview deploy wired to the Neon dev branch.
 - [x] CI lints and typechecks the web app on PRs.
 
 ## Comments
 
 - 2026-12-12: Migrations applied to the Neon dev branch (us-east-1). `pnpm build` prerenders `/` from Neon (revalidate 1 day, tag `watched`). Checked in a browser at 375 px and desktop: anchors scroll clear of the sticky nav, the theme toggle persists across reloads, and there is no sideways overflow. On mobile the nav links moved to a second row. Remaining: Vercel project and the preview deploy for this PR.
+- 2026-12-12: Merged in PR #72 (dbce572). Owner migrated Neon main. The production deploy of the merge commit succeeded, which means the build read the watched count from Neon main. Viewed `movie-list-movie-list1.vercel.app` while signed in to Vercel: the page renders, "0 films so far" comes from Neon main, and there are no console errors. Without a Vercel login, that URL and the preview URLs redirect to Vercel's login (Deployment Protection), so Visitors can't see the site yet. Make a production domain public before cutover (ticket 18).

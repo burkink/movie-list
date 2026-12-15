@@ -1,4 +1,4 @@
-// App tables from spec §6.1. Better Auth's tables are added in ticket 03.
+// App tables from spec §6.1, plus Better Auth's tables (auth-schema.ts).
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -15,6 +15,8 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
+
+export * from "./auth-schema";
 
 const textArray = (name: string) =>
   text(name)

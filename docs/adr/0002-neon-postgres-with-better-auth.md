@@ -10,6 +10,6 @@ The site's data lives in Neon's free Postgres, and the Owner logs in through Bet
 
 ## Consequences
 
-- Access control lives in the Next.js server code, not in database row-level security. A Better Auth hook refuses to create any user whose GitHub ID isn't the Owner's, and every mutating server action checks the session again.
+- Access control lives in the Next.js server code, not in database row-level security. Better Auth's `validateUserInfo` hook refuses any GitHub account that isn't the Owner's, before a user row exists, and every mutating server action checks the session again.
 - Better Auth keeps its own `user`, `session`, `account` and `verification` tables in Neon, alongside the app's tables.
 - The trained model can't live in Supabase Storage, which is why it is built into the API image ([0004](./0004-model-baked-into-api-image.md)).

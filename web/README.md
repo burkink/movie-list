@@ -8,7 +8,7 @@ Needs Node 24+ and pnpm (the version is pinned in `package.json`; `corepack enab
 
 ```bash
 pnpm install
-cp .env.example .env.local   # then fill in DATABASE_URL (Neon dev branch)
+cp .env.example .env.local   # then fill in every variable (see the comments in the file)
 pnpm db:migrate              # apply drizzle/ migrations to that database
 pnpm dev
 ```
@@ -27,3 +27,11 @@ pnpm dev
 ## Schema changes
 
 Edit `src/db/schema.ts`, run `pnpm db:generate`, commit the new file in `drizzle/`, then `pnpm db:migrate` against the dev branch. Never edit a migration that has already been applied to production.
+
+## Login
+
+Only the Owner can log in: Better Auth with GitHub, refused for any GitHub id other than `OWNER_GITHUB_ID` (`src/lib/owner-gate.ts`). Mutating server actions call `requireOwner()` (`src/lib/require-owner.ts`).
+
+- **Local**: a GitHub OAuth app with callback `http://localhost:3000/api/auth/callback/github`, and `BETTER_AUTH_URL=http://localhost:3000`.
+- **Production**: a second GitHub OAuth app with callback `<production URL>/api/auth/callback/github`.
+- **Previews**: no OAuth app of their own. With `BETTER_AUTH_URL` set to the production URL, the OAuth proxy plugin sends the GitHub round trip through production and hands the session back to the preview. Production and Preview must share `BETTER_AUTH_SECRET`.

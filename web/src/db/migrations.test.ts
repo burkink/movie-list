@@ -17,11 +17,21 @@ afterAll(async () => {
 });
 
 describe("migrations", () => {
-  it("create every app table from spec §6.1", async () => {
+  it("create the app tables from spec §6.1 and Better Auth's tables", async () => {
     const { rows } = await pg.query<{ table_name: string }>(
       `select table_name from information_schema.tables where table_schema = 'public' order by table_name`,
     );
-    expect(rows.map((r) => r.table_name)).toEqual(["dismissals", "films", "rec_batches", "rec_items", "user_films"]);
+    expect(rows.map((r) => r.table_name)).toEqual([
+      "account",
+      "dismissals",
+      "films",
+      "rec_batches",
+      "rec_items",
+      "session",
+      "user",
+      "user_films",
+      "verification",
+    ]);
   });
 
   it("default array columns to empty", async () => {
