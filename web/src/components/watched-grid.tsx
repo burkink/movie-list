@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { FilmCard, WATCHED_GRID_CLASS } from "@/components/film-card";
+import { useWatchedChanges } from "@/components/owner-tools";
 import type { WatchedCard, WatchedPage } from "@/lib/watched-query";
 
 /**
@@ -14,7 +15,25 @@ export function WatchedGrid({ initial, query = "" }: { initial: WatchedPage; que
   const [items, setItems] = useState<WatchedCard[]>(initial.items);
   const [cursor, setCursor] = useState<string | null>(initial.nextCursor);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const [shown, setShown] = useState(initial);
   const sentinel = useRef<HTMLDivElement>(null);
+
+  // After the Owner changes something, the server sends a fresh first page. Put it on top and keep
+  // the cards already loaded further down, so the scroll position and loaded pages survive.
+  if (initial !== shown) {
+    const fresh = new Set(initial.items.map((f) => f.tmdbId));
+    setShown(initial);
+    setItems((prev) => [...initial.items, ...prev.filter((f) => !fresh.has(f.tmdbId))]);
+    if (cursor === shown.nextCursor) setCursor(initial.nextCursor);
+  }
+
+  // Edits and removals show at once, wherever the card is in the list.
+  useWatchedChanges((change) => {
+    if (change.type === "removed") setItems((prev) => prev.filter((f) => f.tmdbId !== change.tmdbId));
+    if (change.type === "updated") {
+      setItems((prev) => prev.map((f) => (f.tmdbId === change.tmdbId ? { ...f, liked: change.liked } : f)));
+    }
+  });
 
   const loadMore = useCallback(async () => {
     if (!cursor || state === "loading") return;
@@ -25,7 +44,11 @@ export function WatchedGrid({ initial, query = "" }: { initial: WatchedPage; que
       const res = await fetch(`/api/watched?${params}`);
       if (!res.ok) throw new Error(String(res.status));
       const page: WatchedPage = await res.json();
-      setItems((prev) => [...prev, ...page.items]);
+      // Skip cards already shown: a removal can shift a card from the next page onto this one.
+      setItems((prev) => {
+        const have = new Set(prev.map((f) => f.tmdbId));
+        return [...prev, ...page.items.filter((f) => !have.has(f.tmdbId))];
+      });
       setCursor(page.nextCursor);
       setState("idle");
     } catch {

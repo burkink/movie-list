@@ -395,7 +395,7 @@ Names only; values live in each platform's secret store.
 
 | Where | Variables |
 | --- | --- |
-| Vercel (web) | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `OWNER_GITHUB_ID`, `TMDB_API_TOKEN` (v4 read token), `REC_API_URL`, `REC_API_SECRET` |
+| Vercel (web) | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `OWNER_GITHUB_ID`, `TMDB_API_TOKEN` (v4 read token) or `TMDB_API_KEY` (v3 key), `REC_API_URL`, `REC_API_SECRET` |
 | Cloud Run (api) | `REC_API_SECRET` |
 | GitHub Actions | `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `REC_API_SECRET`, plus `DATABASE_URL_E2E` and `TMDB_API_TOKEN` for the Playwright job |
 | Local dev | `.env` files per app, ignored by git. `web/.env.example` and `api/.env.example` list the names. |

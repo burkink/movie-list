@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, Instrument_Serif } from "next/font/google";
 
+import { OwnerToolsProvider } from "@/components/owner-tools";
+
 import "./globals.css";
 
 const inter = Inter({
@@ -35,8 +37,10 @@ export default function RootLayout({ children, modal }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-dvh font-sans">
-        {children}
-        {modal}
+        <OwnerToolsProvider>
+          {children}
+          {modal}
+        </OwnerToolsProvider>
       </body>
     </html>
   );
