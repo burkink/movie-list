@@ -6,7 +6,7 @@ import { ThemeToggle } from "./theme-toggle";
 export const NAV_LINKS = [
   { href: "/#recommendations", label: "Recommendations" },
   { href: "/#watched", label: "Watched" },
-  { href: "/#stats", label: "Stats" },
+  { href: "/stats", label: "Stats" },
   { href: "/#about", label: "About" },
 ] as const;
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Import the 700 films and show them in 02 Watched
 
-**Status:** in-progress
+**Status:** resolved
 
 - [x] Each chart reads from a database view added by a migration, not from ad-hoc queries in components.
 - [x] Charts follow the dark/light theme and stay readable on mobile.
@@ -17,3 +17,5 @@
   - **Manual check on dev data:** the views match direct table counts. There are 695 Watched films, 219 Liked and 85 dated. Drama has 435 (147 Liked). The top director (Martin Scorsese) has 13. The monthly counts add up to the 85 dated films.
   - **Data note:** two films carry dates before April 2025 (Dec 2019 and Mar 2025). The chart starts at April 2025 as the spec says, and its note counts those 2 as left out.
   - **Refresh:** the data is cached with tags `watched` and `stats`. Ticket 08 revalidates them when the Owner edits films. Until then the cache lifetime is a day.
+- 2026-12-17: Production migrated: the four views exist, with 85 dated films and Drama 435, matching dev. Merged as PR #78 (f09eaf0). On production, all four charts render: 21 months, 19 genres, 14 decades and 10 directors, with no sideways scroll.
+- 2026-12-17: Moved to its own page at the Owner's request. The charts now live on `/stats`, the header's Stats link opens it, and the main page no longer has section 03.
