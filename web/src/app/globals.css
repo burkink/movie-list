@@ -33,6 +33,7 @@
 
 html {
   scroll-behavior: smooth;
+  scrollbar-gutter: stable; /* no layout shift when a modal locks scrolling */
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -56,3 +57,9 @@ section[id] {
     scroll-margin-top: 4.5rem;
   }
 }
+
+/* While a Film modal is open, the page underneath must not scroll; its position is kept. */
+html:has(dialog:modal) {
+  overflow: hidden;
+}
+
