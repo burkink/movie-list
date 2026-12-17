@@ -1,12 +1,12 @@
 import { Section } from "@/components/section";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
-import { TmdbAttribution } from "@/components/tmdb-attribution";
-import { WatchedGrid } from "@/components/watched-grid";
-import { getWatchedCount, getWatchedPage } from "@/lib/watched";
+import { WatchedPreview } from "@/components/watched-preview";
+import { getRecentWatched, getWatchedCount } from "@/lib/watched";
 
 // Placeholder copy: the Owner writes the real Hero and About text.
 export default async function Home() {
-  const [watchedCount, firstPage] = await Promise.all([getWatchedCount(), getWatchedPage(null)]);
+  const [watchedCount, recent] = await Promise.all([getWatchedCount(), getRecentWatched()]);
 
   return (
     <>
@@ -29,9 +29,9 @@ export default async function Home() {
         <Section id="watched" number="02" title={<>Watched</>}>
           <p className="mb-10">
             <span className="font-serif text-3xl text-foreground">{watchedCount}</span>{" "}
-            {watchedCount === 1 ? "film" : "films"} so far, most recent first.
+            {watchedCount === 1 ? "film" : "films"} so far. The latest:
           </p>
-          <WatchedGrid initial={firstPage} />
+          <WatchedPreview films={recent} total={watchedCount} />
         </Section>
 
         <Section id="stats" number="03" title={<>Stats</>}>
@@ -40,30 +40,10 @@ export default async function Home() {
 
         <Section id="about" title={<>About</>}>
           <p className="max-w-xl">Placeholder bio. Who I am and how I pick films.</p>
-          <p className="mt-6 max-w-xl text-sm">
-            Film details and posters come from{" "}
-            <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-foreground">
-              The Movie Database (TMDB)
-            </a>
-            .
-          </p>
-          <TmdbAttribution className="mt-4" />
         </Section>
       </main>
 
-      <footer className="border-t border-rule">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-8 text-sm text-muted sm:px-8">
-          <div className="flex items-center justify-between">
-            <span>
-              Movie <em className="font-serif text-base">List</em>
-            </span>
-            <a href="#top" className="transition-colors hover:text-foreground">
-              Back to top ↑
-            </a>
-          </div>
-          <TmdbAttribution />
-        </div>
-      </footer>
+      <SiteFooter />
     </>
   );
 }
