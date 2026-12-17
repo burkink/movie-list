@@ -1,12 +1,15 @@
 import { Section } from "@/components/section";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
+import { BarChart, MonthChart, StatsLegend } from "@/components/stats-charts";
 import { WatchedPreview } from "@/components/watched-preview";
+import { getStats } from "@/lib/stats";
+import { TOP_DIRECTORS } from "@/lib/stats-query";
 import { getRecentWatched, getWatchedCount } from "@/lib/watched";
 
 // Placeholder copy: the Owner writes the real Hero and About text.
 export default async function Home() {
-  const [watchedCount, recent] = await Promise.all([getWatchedCount(), getRecentWatched()]);
+  const [watchedCount, recent, stats] = await Promise.all([getWatchedCount(), getRecentWatched(), getStats()]);
 
   return (
     <>
@@ -35,7 +38,27 @@ export default async function Home() {
         </Section>
 
         <Section id="stats" number="03" title={<>Stats</>}>
-          <p>Charts of what I watch, and when, will live here.</p>
+          <p className="max-w-xl">
+            What I watch, and when. Each bar counts films I&rsquo;ve watched, with the ones I liked at its base.
+          </p>
+          <div className="mt-5">
+            <StatsLegend />
+          </div>
+          <div className="mt-12 space-y-16">
+            <MonthChart months={stats.months} total={watchedCount} earlier={stats.earlier} />
+            <div className="grid gap-16 lg:grid-cols-2 lg:gap-x-12">
+              <BarChart title="Genre mix" note="A film can have several genres." head="Genre" rows={stats.genres} />
+              <div className="space-y-16">
+                <BarChart title="Release decades" head="Decade" rows={stats.decades} />
+                <BarChart
+                  title="Top directors"
+                  note={`The ${TOP_DIRECTORS} I\u2019ve watched most. Co-directors each get the film.`}
+                  head="Director"
+                  rows={stats.directors}
+                />
+              </div>
+            </div>
+          </div>
         </Section>
 
         <Section id="about" title={<>About</>}>

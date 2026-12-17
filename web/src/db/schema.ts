@@ -124,3 +124,5 @@ export const recItems = pgTable(
   },
   (t) => [primaryKey({ columns: [t.batchId, t.tmdbId] })],
 );
+
+export * from "./stats-views";
