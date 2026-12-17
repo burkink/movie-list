@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { FilmCard } from "@/components/film-card";
+import { FilmCard, WATCHED_GRID_CLASS } from "@/components/film-card";
 import type { WatchedCard, WatchedPage } from "@/lib/watched-query";
 
 /** The Watched poster grid. The first page comes from the server; more load on scroll. */
@@ -39,7 +39,7 @@ export function WatchedGrid({ initial }: { initial: WatchedPage }) {
 
   return (
     <>
-      <ul className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+      <ul className={WATCHED_GRID_CLASS}>
         {items.map((film) => (
           <li key={film.tmdbId}>
             <FilmCard film={film} />

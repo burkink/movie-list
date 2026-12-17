@@ -4,6 +4,9 @@ import type { WatchedCard } from "@/lib/watched-query";
 
 const POSTER_BASE = "https://image.tmdb.org/t/p/w342";
 
+/** Poster grid columns, shared by the home preview and the full list so rows line up. */
+export const WATCHED_GRID_CLASS = "grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6";
+
 /** A 2:3 poster from TMDB's CDN, or a placeholder card of the same shape. */
 export function Poster({ title, year, posterPath }: Pick<WatchedCard, "title" | "year" | "posterPath">) {
   if (posterPath) {

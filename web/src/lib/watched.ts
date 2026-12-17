@@ -5,7 +5,10 @@ import { cacheLife, cacheTag } from "next/cache";
 
 import { db } from "@/db";
 import { userFilms } from "@/db/schema";
-import { fetchWatchedPage, type WatchedPage } from "@/lib/watched-query";
+import { fetchWatchedPage, type WatchedCard, type WatchedPage } from "@/lib/watched-query";
+
+/** Two rows at the widest grid (6 columns); narrower grids show fewer. */
+export const RECENT_WATCHED_COUNT = 12;
 
 /** Cache tag that every mutation of Watched films must revalidate. */
 export const WATCHED_TAG = "watched";
@@ -35,4 +38,13 @@ export async function getWatchedPage(cursor: string | null): Promise<WatchedPage
   cacheLife("days");
 
   return fetchWatchedPage(db(), ownerId(), cursor);
+}
+
+/** The most recent Watched films for the preview on `/`. */
+export async function getRecentWatched(): Promise<WatchedCard[]> {
+  "use cache";
+  cacheTag(WATCHED_TAG);
+  cacheLife("days");
+
+  return (await fetchWatchedPage(db(), ownerId(), null, RECENT_WATCHED_COUNT)).items;
 }
