@@ -19,7 +19,7 @@ afterAll(async () => {
 describe("migrations", () => {
   it("create the app tables from spec §6.1 and Better Auth's tables", async () => {
     const { rows } = await pg.query<{ table_name: string }>(
-      `select table_name from information_schema.tables where table_schema = 'public' order by table_name`,
+      `select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by table_name`,
     );
     expect(rows.map((r) => r.table_name)).toEqual([
       "account",
@@ -31,6 +31,18 @@ describe("migrations", () => {
       "user",
       "user_films",
       "verification",
+    ]);
+  });
+
+  it("create the 03 Stats views from spec §6.3", async () => {
+    const { rows } = await pg.query<{ table_name: string }>(
+      `select table_name from information_schema.views where table_schema = 'public' order by table_name`,
+    );
+    expect(rows.map((r) => r.table_name)).toEqual([
+      "stats_decades",
+      "stats_directors",
+      "stats_genres",
+      "stats_watched_per_month",
     ]);
   });
 

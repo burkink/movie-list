@@ -264,12 +264,12 @@ Rows are never deleted when a Film's status changes: a Watchlist film that gets 
 
 | Chart | View |
 | --- | --- |
-| Films watched per month | `count(*)` of watched rows grouped by `date_trunc('month', watched_on)`, where `watched_on is not null`. This covers April 2025 onward; the chart says so. |
+| Films watched per month | `count(*)` and Liked count of watched rows grouped by `date_trunc('month', watched_on)`, where `watched_on is not null`. The chart runs from April 2025 to the current month, says so, and counts the few earlier dates in its note. |
 | Genre mix | `unnest(genres)` over Watched films, with count and Liked share |
 | Release decades | `(year / 10) * 10`, with count and Liked share |
 | Top directors | `unnest(directors)`, top 10 by count, with Liked share |
 
-Charts are rendered with Observable Plot or Recharts and styled to the theme.
+Charts are plain HTML and CSS rendered on the server (no chart library, no client JavaScript), styled to the theme. Every bar counts Watched films, with the Liked ones at its base in the stronger shade of one blue ramp. Hover shows the numbers, and each chart has a "Show the numbers" table. The views are in `web/drizzle/0002_stats_views.sql`, and the data is cached under the `watched` and `stats` tags.
 
 ## 7. API contract (`api/`)
 
@@ -473,4 +473,4 @@ The script is idempotent (upserts), so it is run once during development and aga
 | Neon free compute | One user. Public pages are served from cache, so Neon only wakes on Owner actions, cache misses and refreshes. |
 | TMDB terms: attribution and caching | Approved TMDB logo (less prominent than the site's own) plus the notice *"This product uses the TMDB API but is not endorsed or certified by TMDB"* in the About section and footer. Use the v4 read token server-side only. TMDB data may not be cached for more than 6 months, so a refresh re-fetches any Film it touches whose `fetched_at` is older than 5 months, and a monthly GitHub Actions job re-fetches the rest. |
 | **TMDB terms: ML clause (open)** | TMDB's terms forbid using its content "in connection with … a machine learning (ML) or artificial intelligence (AI) based Application". The ALS model is trained only on MovieLens, and TMDB data is used for display and TMDB's own recommendations, but "in connection with" is broad. **Owner to decide before P4**: accept the risk for a non-commercial personal site, or ask TMDB (they answer API questions on their forum). |
-| Not decided during design, defaulted here | The current pipeline drops **franchise/collection films** and films **without posters**. v1 drops **both filters**: every scored Film can appear. Revisit the collection filter if the rows fill up with sequels. Drizzle as the ORM and Observable Plot/Recharts for charts are defaults, not discussed. |
+| Not decided during design, defaulted here | The current pipeline drops **franchise/collection films** and films **without posters**. v1 drops **both filters**: every scored Film can appear. Revisit the collection filter if the rows fill up with sequels. Drizzle as the ORM is a default, not discussed. Charts ended up as plain server-rendered HTML instead of Observable Plot or Recharts (ticket 07). |
