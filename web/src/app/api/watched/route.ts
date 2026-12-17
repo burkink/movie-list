@@ -1,7 +1,9 @@
 import { getWatchedPage } from "@/lib/watched";
+import { parseWatchedQuery } from "@/lib/watched-params";
 
-// Further pages of 02 Watched for infinite scroll. Public data only (no comments).
+// Further pages of /watched for infinite scroll, within the current sort and filters.
+// Public data only (no comments).
 export async function GET(request: Request) {
-  const cursor = new URL(request.url).searchParams.get("cursor");
-  return Response.json(await getWatchedPage(cursor));
+  const params = new URL(request.url).searchParams;
+  return Response.json(await getWatchedPage(parseWatchedQuery(params), params.get("cursor")));
 }
