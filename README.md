@@ -118,3 +118,18 @@ uv run streamlit run scripts/streamlit_app.py
 ```
 
 Add a dependency with `uv add <package>` (or `uv add --dev <package>` for tooling); commit the updated `uv.lock`.
+
+## The new site (in progress)
+
+The Streamlit app is being replaced by a Next.js site in `web/` (see `web/README.md`) and a Python workspace member in `ml/` (package `movie_recs`). The plan lives in `.scratch/site-revamp/spec.md`.
+
+One-off import of the legacy film list into Neon (spec §13); it reads `web/.env.local` and `.env`:
+
+```bash
+uv sync --all-packages --all-extras
+uv run --package movie-recs --extra migrate python ml/scripts/migrate_legacy.py --dry-run
+uv run --package movie-recs --extra migrate python ml/scripts/migrate_legacy.py
+```
+
+Rows it can't match are printed as a manual-fix list; resolve them in `ml/scripts/legacy_fixes.csv` and run again.
+

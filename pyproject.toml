@@ -42,6 +42,9 @@ notebooks = [
 [tool.uv]
 package = false
 
+[tool.uv.workspace]
+members = ["ml"]
+
 [tool.ruff]
 line-length = 120
 target-version = "py312"

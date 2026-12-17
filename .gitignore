@@ -229,3 +229,6 @@ logs/
 !logs/.gitkeep
 # Python ignores lib/ above; the web app keeps code in src/lib
 !web/src/lib/
+
+# ml legacy import: cached TMDB responses
+ml/.cache/
