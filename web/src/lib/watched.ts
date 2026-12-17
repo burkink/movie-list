@@ -3,6 +3,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 
 import { db } from "@/db";
+import { WATCHED_TAG } from "@/lib/cache-tags";
 import { DEFAULT_QUERY, type WatchedFilters, type WatchedQuery } from "@/lib/watched-params";
 import {
   countWatched,
@@ -13,8 +14,7 @@ import {
   type WatchedPage,
 } from "@/lib/watched-query";
 
-/** Cache tag that every mutation of Watched films must revalidate. */
-export const WATCHED_TAG = "watched";
+export { WATCHED_TAG } from "@/lib/cache-tags";
 
 /** Two rows at the widest grid (6 columns); narrower grids show fewer. */
 export const RECENT_WATCHED_COUNT = 12;

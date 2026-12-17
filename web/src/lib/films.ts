@@ -10,12 +10,7 @@ import { auth } from "@/lib/auth";
 import { describeFilm } from "@/lib/film-format";
 import { fetchFilm, fetchOwnerComment, type FilmDetails } from "@/lib/film-query";
 import { isOwnerSession } from "@/lib/owner-gate";
-import { WATCHED_TAG } from "@/lib/watched";
-
-/** Cache tag for one Film's page; mutations of that Film revalidate it (and WATCHED_TAG). */
-export function filmTag(tmdbId: number): string {
-  return `film-${tmdbId}`;
-}
+import { filmTag, WATCHED_TAG } from "@/lib/cache-tags";
 
 function ownerId(): string {
   const id = process.env.OWNER_GITHUB_ID;

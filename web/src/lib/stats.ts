@@ -4,10 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 
 import { db } from "@/db";
 import { fetchStats, type Stats } from "@/lib/stats-query";
-import { WATCHED_TAG } from "@/lib/watched";
-
-/** Cache tag for 03 Stats; Watched mutations revalidate it together with WATCHED_TAG (spec §8). */
-export const STATS_TAG = "stats";
+import { STATS_TAG, WATCHED_TAG } from "@/lib/cache-tags";
 
 /** The four 03 Stats charts' data, for the Owner's Watched films. */
 export async function getStats(): Promise<Stats> {

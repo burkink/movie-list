@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { SearchButton } from "@/components/owner-tools";
 import { authClient } from "@/lib/auth-client";
 import { NOT_OWNER_ERROR } from "@/lib/owner-gate";
 
@@ -57,7 +58,8 @@ export function AuthControls() {
       <div className="flex min-w-[4.5rem] items-center justify-end gap-2">
         {isPending ? null : session ? (
           <>
-            <span className="hidden text-sm text-muted sm:inline">{session.user.name}</span>
+            <SearchButton />
+            <span className="hidden text-sm text-muted lg:inline">{session.user.name}</span>
             <button type="button" onClick={logOut} disabled={busy} className={button}>
               Log out
             </button>

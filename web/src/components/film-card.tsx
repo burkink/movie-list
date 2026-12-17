@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { CardEditButton } from "@/components/owner-tools";
 import type { WatchedCard } from "@/lib/watched-query";
 
 const POSTER_BASE = "https://image.tmdb.org/t/p/w342";
@@ -38,25 +39,28 @@ export function Poster({ title, year, posterPath }: Pick<WatchedCard, "title" | 
 /** A poster card that opens the Film (as a modal over the page on client navigation). */
 export function FilmCard({ film }: { film: WatchedCard }) {
   return (
-    <Link
-      href={`/film/${film.tmdbId}`}
-      scroll={false}
-      className="group block min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
-    >
-      <figure className="min-w-0 transition-opacity group-hover:opacity-85">
-        <Poster title={film.title} year={film.year} posterPath={film.posterPath} />
-        <figcaption className="mt-2 text-sm leading-snug">
-          <span className="line-clamp-2 text-foreground">{film.title}</span>
-          <span className="text-muted">
-            {film.year ?? "—"}
-            {film.liked ? (
-              <span className="ml-1.5" role="img" aria-label="Liked">
-                👍
-              </span>
-            ) : null}
-          </span>
-        </figcaption>
-      </figure>
-    </Link>
+    <div className="group/card relative min-w-0">
+      <Link
+        href={`/film/${film.tmdbId}`}
+        scroll={false}
+        className="group block min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+      >
+        <figure className="min-w-0 transition-opacity group-hover:opacity-85">
+          <Poster title={film.title} year={film.year} posterPath={film.posterPath} />
+          <figcaption className="mt-2 text-sm leading-snug">
+            <span className="line-clamp-2 text-foreground">{film.title}</span>
+            <span className="text-muted">
+              {film.year ?? "—"}
+              {film.liked ? (
+                <span className="ml-1.5" role="img" aria-label="Liked">
+                  👍
+                </span>
+              ) : null}
+            </span>
+          </figcaption>
+        </figure>
+      </Link>
+      <CardEditButton film={film} />
+    </div>
   );
 }
