@@ -5,8 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FilmCard, WATCHED_GRID_CLASS } from "@/components/film-card";
 import type { WatchedCard, WatchedPage } from "@/lib/watched-query";
 
-/** The Watched poster grid. The first page comes from the server; more load on scroll. */
-export function WatchedGrid({ initial }: { initial: WatchedPage }) {
+/**
+ * The Watched poster grid. The first page comes from the server; more load on scroll.
+ * `query` is the view's sort and filters as a URL query, so further pages stay within it.
+ * Give the grid a `key` per view, so changing sort or filters starts again from page one.
+ */
+export function WatchedGrid({ initial, query = "" }: { initial: WatchedPage; query?: string }) {
   const [items, setItems] = useState<WatchedCard[]>(initial.items);
   const [cursor, setCursor] = useState<string | null>(initial.nextCursor);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
@@ -16,7 +20,9 @@ export function WatchedGrid({ initial }: { initial: WatchedPage }) {
     if (!cursor || state === "loading") return;
     setState("loading");
     try {
-      const res = await fetch(`/api/watched?cursor=${encodeURIComponent(cursor)}`);
+      const params = new URLSearchParams(query);
+      params.set("cursor", cursor);
+      const res = await fetch(`/api/watched?${params}`);
       if (!res.ok) throw new Error(String(res.status));
       const page: WatchedPage = await res.json();
       setItems((prev) => [...prev, ...page.items]);
@@ -25,7 +31,7 @@ export function WatchedGrid({ initial }: { initial: WatchedPage }) {
     } catch {
       setState("error");
     }
-  }, [cursor, state]);
+  }, [cursor, state, query]);
 
   useEffect(() => {
     const el = sentinel.current;
