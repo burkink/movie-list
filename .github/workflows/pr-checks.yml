@@ -31,7 +31,7 @@ jobs:
         enable-cache: true
 
     - name: Install dependencies
-      run: uv sync --locked
+      run: uv sync --locked --all-packages --all-extras
 
     - name: Lint with ruff
       run: uv run ruff check .
@@ -47,6 +47,9 @@ jobs:
       run: |
         uv run pytest --cov=scripts --cov-report=term-missing --cov-report=xml
       continue-on-error: false
+
+    - name: Run ml tests
+      run: uv run pytest ml/tests
 
     - name: Check for data file
       run: |

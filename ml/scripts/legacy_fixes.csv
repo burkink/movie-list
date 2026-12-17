@@ -1,0 +1,8 @@
+# Manual fixes for legacy rows the import could not match (see migrate_legacy.py).
+# tmdb_id wins over imdb_id; tmdb_id "skip" leaves the row out.
+legacy_index,tmdb_id,imdb_id,note
+5,274,,The Silence of the Lambs (1991); legacy OMDb ID pointed at a 2002 film
+82,129139,,The To Do List (2013)
+160,1402,,The Pursuit of Happyness (2006)
+325,3537,,Fame (1980)
+498,skip,,The Spy (2019) is a TV miniseries
