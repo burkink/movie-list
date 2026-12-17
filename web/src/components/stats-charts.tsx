@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 
 import { filmsLabel, likedShare, monthName, monthTick, niceScale } from "@/lib/stats-format";
-import type { MonthCount, StatsBar } from "@/lib/stats-query";
+import { type MonthCount, type Stats, type StatsBar, TOP_DIRECTORS } from "@/lib/stats-query";
 
 const GAP = "2px"; // the surface gap between the Liked and not-Liked parts of a bar
 
@@ -43,7 +43,7 @@ function ChartFigure({
   return (
     <figure className="min-w-0">
       <figcaption>
-        <h3 className="font-serif text-2xl text-foreground sm:text-3xl">{title}</h3>
+        <h2 className="font-serif text-2xl text-foreground sm:text-3xl">{title}</h2>
         {note ? <p className="mt-1 max-w-xl text-sm">{note}</p> : null}
       </figcaption>
       <div className="mt-6">{children}</div>
@@ -272,5 +272,34 @@ export function BarChart({ title, note, head, rows }: { title: string; note?: Re
         </ol>
       )}
     </ChartFigure>
+  );
+}
+
+/** The four charts with their legend, as laid out on `/stats`. */
+export function StatsBoard({ stats, total }: { stats: Stats; total: number }) {
+  return (
+    <>
+      <p className="max-w-xl text-lg text-muted">
+        What I watch, and when. Each bar counts films I&rsquo;ve watched, with the ones I liked at its base.
+      </p>
+      <div className="mt-5 text-muted">
+        <StatsLegend />
+      </div>
+      <div className="mt-14 space-y-16 text-muted">
+        <MonthChart months={stats.months} total={total} earlier={stats.earlier} />
+        <div className="grid gap-16 lg:grid-cols-2 lg:gap-x-12">
+          <BarChart title="Genre mix" note="A film can have several genres." head="Genre" rows={stats.genres} />
+          <div className="space-y-16">
+            <BarChart title="Release decades" head="Decade" rows={stats.decades} />
+            <BarChart
+              title="Top directors"
+              note={`The ${TOP_DIRECTORS} I\u2019ve watched most. Co-directors each get the film.`}
+              head="Director"
+              rows={stats.directors}
+            />
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

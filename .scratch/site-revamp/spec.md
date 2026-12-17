@@ -99,7 +99,7 @@ flowchart LR
 
 ### `/`: the main page
 
-Sticky top nav: site name, anchor links (Recommendations, Watched, Stats, About) and, on the right, the theme toggle plus a **Log in** button or a ⌘K search hint for the Owner. The theme follows the system setting, with dark as the default. Typography: a serif display face with an italic accent (Instrument Serif or Fraunces) for headlines, Inter for body text.
+Sticky top nav: site name, links (Recommendations, Watched and About jump to sections of `/`; Stats opens `/stats`) and, on the right, the theme toggle plus a **Log in** button or a ⌘K search hint for the Owner. The theme follows the system setting, with dark as the default. Typography: a serif display face with an italic accent (Instrument Serif or Fraunces) for headlines, Inter for body text.
 
 | # | Section | Visitor sees | Owner also sees |
 | --- | --- | --- | --- |
@@ -107,7 +107,6 @@ Sticky top nav: site name, anchor links (Recommendations, Watched, Stats, About)
 | 01 | **Recommendations** | Two poster rows: **For you** and **New releases**, each labelled "refreshed X ago" | **Refresh** button (refreshes both rows). Save / Not now / Not interested on each card. |
 | | **Watchlist** | (hidden) | Poster grid of saved Films with "Mark watched" and "Remove" |
 | 02 | **Watched** | The total count and two rows of the most recently watched Films (12 cards at the widest grid, fewer on narrower screens), then a **See all** link to `/watched` | Edit on each card (Liked, date, comment, remove) |
-| 03 | **Stats** | Four charts (see §6.3) | |
 | | **About** | Bio (placeholder copy) | |
 | | Footer | TMDB attribution logo and notice (the only place the logo appears), "back to top" | |
 
@@ -115,7 +114,11 @@ Sticky top nav: site name, anchor links (Recommendations, Watched, Stats, About)
 
 Every Watched film, with infinite scroll. Sort: recently watched (default), year, title. Filter chips: 👍 only, decade, genre. Sort and filters live in the URL (`/watched?sort=year&liked=1&decade=1990&genre=Drama`). The Owner can edit each card here too.
 
-Infinite scroll: the first 48 Watched films render on the server. Further pages of 48 load through a cursor-based route handler (`GET /api/watched?cursor=…&sort=…&filters…`). The full list lives on its own page so the main page stays short: Stats and About are not pushed below 700 posters.
+Infinite scroll: the first 48 Watched films render on the server. Further pages of 48 load through a cursor-based route handler (`GET /api/watched?cursor=…&sort=…&filters…`). The full list lives on its own page so the main page stays short: About is not pushed below 700 posters.
+
+### `/stats`
+
+The four charts of §6.3, on their own page so the main page stays short. The header's **Stats** link opens it.
 
 ### `/film/[tmdbId]`
 
@@ -457,7 +460,7 @@ The script is idempotent (upserts), so it is run once during development and aga
 | --- | --- | --- |
 | **P0: uv** | Replace poetry with uv. Declare the missing dependencies (`streamlit`, `pandas`, `scipy`, `openpyxl`). Switch to ruff and update `pr-checks.yml`. Separate PR on the current repo. | CI is green on uv and Streamlit Cloud still deploys |
 | **P1: Foundations** | Monorepo skeleton (`web/`, `api/`, `ml/`). Next.js + Tailwind + theme + typography. Neon + Drizzle schema. Better Auth owner login (with the OAuth proxy for previews). Vercel project and preview deploys. | Owner can log in on a preview deploy, and a Visitor sees the empty sections |
-| **P2: Data + public page** | Migration script. 02 Watched preview and the `/watched` page (infinite scroll, sort and filter chips). `/film/[tmdbId]` page and modal. 03 Stats. Hero/About placeholders. TMDB attribution. | All 700 films browsable with correct order, and stats render |
+| **P2: Data + public page** | Migration script. 02 Watched preview and the `/watched` page (infinite scroll, sort and filter chips). `/film/[tmdbId]` page and modal. The `/stats` page. Hero/About placeholders. TMDB attribution. | All 700 films browsable with correct order, and stats render |
 | **P3: Owner editing** | ⌘K search, add/edit/remove Watched film, Watchlist section, cache revalidation | Owner can add *Sorry, Baby* end to end |
 | **P4: Recommendations** | `ml` training workflow and model image. `api` with fold-in and sampling, deployed to Cloud Run. Refresh action. Both rows. Save / Not now / Not interested / Undo. Dismissed drawer. | Refresh shows two fresh rows, and dismissed films stay away |
 | **P5: Cutover** | Playwright smoke in CI, accessibility pass, final data load, `legacy/` tag, delete Streamlit / `github_sync.py` / poetry / `scheduled_retrain.sh` / OMDB code, shut down the Streamlit Cloud app, revoke the old secrets, update the README | The new site is the only one, and the repo has no dead code |
