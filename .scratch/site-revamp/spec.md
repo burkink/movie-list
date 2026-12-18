@@ -175,12 +175,14 @@ A real page with the poster, year, runtime, genres, director(s), top cast, TMDB 
 
 | Action | Effect |
 | --- | --- |
-| **Save** | Insert a `user_films` row with status `watchlist`. The card leaves the row immediately (optimistic UI). |
-| **Not now** (Snooze) | Upsert into `dismissals` with kind `snooze` and `until = now() + 90 days`. |
-| **Not interested** | Upsert into `dismissals` with kind `never`. |
-| **Undo** | A toast with Undo for 10 s after any of the above. Dismissals can also be removed later from a "Dismissed" list. In v1 that list is a small owner-only drawer reached from the Recommendations section. |
+| **Save** | Insert a `user_films` row with status `watchlist`, and delete any Dismissal of the Film in the same statement. The card leaves the row immediately (optimistic UI). |
+| **Not now** (Snooze) | Upsert into `dismissals` with kind `snooze` and `until = now() + 90 days`, and delete any Watchlist row in the same statement. |
+| **Not interested** | Upsert into `dismissals` with kind `never`, and delete any Watchlist row in the same statement. |
+| **Undo** | A toast with Undo for 10 s after any of the above. The action returns the Film's Watchlist row and Dismissal from before (with their original dates), and Undo writes exactly that back. Dismissals can also be removed later from a "Dismissed" list. In v1 that list is a small owner-only drawer reached from the Recommendations section; it shows each Film's kind and, for a Snooze, its end date. |
 
-None of these touch the Taste profile. A Refresh is the only thing that replaces a row; acting on cards just removes them from the current view.
+The latest action wins: a Film is on the Watchlist or dismissed, never both. A Watched film can't be saved or dismissed, and marking a Film Watched deletes its Dismissal. Undo never touches a Watched row.
+
+None of these touch the Taste profile. A Refresh is the only thing that replaces a row; acting on cards just removes them from the current view. They change only private rows, so no cached page changes: Visitors keep seeing the whole Batch until the next Refresh, while the Owner's view hides the cards they have acted on (fetched after load, so it survives a reload).
 
 ## 6. Data model
 

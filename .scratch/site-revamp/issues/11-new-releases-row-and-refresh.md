@@ -4,7 +4,7 @@
 
 **Blocked by:** 03: Owner login; 04: Import the 700 films and show them in 02 Watched; 10: Decide on TMDB's ML clause (resolved: risk accepted, spec §15)
 
-**Status:** in-progress
+**Status:** resolved
 
 - [x] Seeds are the 30 most recent Liked Watched films (was 5; see comments). Candidates come from TMDB's recommendations for each seed. Films released before 2024 and anything excluded are dropped; no other filter applies, and Films without a poster show the placeholder card.
 - [x] Ranking is `seed_hits × vote_average`. Sampling draws 12 from the top 40, weighted, with a seedable random source for tests.
@@ -59,3 +59,4 @@
     - Visitor HTML shows the newest set with "Refreshed on 18 Dec 2026" and no Refresh button.
     - At 375 px there's no page overflow, and the row scrolls on its own.
   - **Not tested in the browser:** the failure toast. Tests cover the failure itself.
+- 2026-12-18: Merged as PR #83 (0ee6e46). On production, logged in as the Owner: section 01 shows the Refresh button and the "No picks yet" empty state, and Visitors get "New picks are on their way". The first production Refresh is left to the Owner.

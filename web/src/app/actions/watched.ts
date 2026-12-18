@@ -8,7 +8,7 @@ import { updateTag } from "next/cache";
 
 import { db } from "@/db";
 import { filmTag, STATS_TAG, WATCHED_TAG } from "@/lib/cache-tags";
-import { type ActionResult, asOwner, InputError } from "@/lib/owner-action";
+import { type ActionResult, asOwner, InputError, tmdbIdOf } from "@/lib/owner-action";
 import { fetchFilmRow, searchMovies } from "@/lib/tmdb";
 import type { SearchHit } from "@/lib/tmdb-map";
 import { latestWatchDate, validateWatchedInput } from "@/lib/watched-input";
@@ -31,13 +31,6 @@ export type { ActionResult };
 export type SearchResult = SearchHit & { status: FilmStatus | null };
 
 const QUERY_MAX = 100;
-
-function tmdbIdOf(value: unknown): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 999_999_999) {
-    throw new InputError("That isn't a TMDB film.");
-  }
-  return value;
-}
 
 function inputOf(raw: unknown) {
   const checked = validateWatchedInput(raw, latestWatchDate());

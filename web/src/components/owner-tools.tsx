@@ -17,6 +17,9 @@ export type WatchedChange =
   | { type: "saved"; film: PickedFilm }
   | { type: "unsaved"; tmdbId: number };
 
+/** A button on a toast, such as Undo. */
+export type ToastAction = { label: string; run: () => void };
+
 type OwnerTools = {
   /** Only the Owner can log in (ticket 03), so any session is the Owner's. The server checks again. */
   isOwner: boolean;
@@ -24,10 +27,10 @@ type OwnerTools = {
   openEditor: (film: PickedFilm) => void;
   /** The Mark watched form for a saved film. */
   openMarkWatched: (film: PickedFilm) => void;
-  /** Tell the lists what changed and show `text` as a toast. */
-  notify: (change: WatchedChange, text: string) => void;
-  /** Show a message for a few seconds. */
-  toast: (text: string) => void;
+  /** Tell the lists what changed and show `text` as a toast, optionally with a button. */
+  notify: (change: WatchedChange, text: string, action?: ToastAction) => void;
+  /** Show a message for a few seconds; with a button (Undo), for 10 seconds. */
+  toast: (text: string, action?: ToastAction) => void;
   subscribe: (listener: (change: WatchedChange) => void) => () => void;
 };
 
@@ -65,12 +68,12 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [editing, setEditing] = useState<PickedFilm | null>(null);
   const [marking, setMarking] = useState<PickedFilm | null>(null);
-  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const [toast, setToast] = useState<{ id: number; text: string; action?: ToastAction } | null>(null);
   const listeners = useRef(new Set<(change: WatchedChange) => void>());
 
-  const notify = useCallback((change: WatchedChange, text: string) => {
+  const notify = useCallback((change: WatchedChange, text: string, action?: ToastAction) => {
     listeners.current.forEach((listener) => listener(change));
-    setToast({ id: Date.now(), text });
+    setToast({ id: Date.now(), text, action });
   }, []);
 
   const subscribe = useCallback((listener: (change: WatchedChange) => void) => {
@@ -96,7 +99,7 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4000);
+    const timer = setTimeout(() => setToast(null), toast.action ? 10_000 : 4000);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -113,7 +116,7 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
         setMarking(film);
       },
       notify,
-      toast: (text) => setToast({ id: Date.now(), text }),
+      toast: (text, action) => setToast({ id: Date.now(), text, action }),
       subscribe,
     }),
     [isOwner, notify, subscribe],
@@ -174,9 +177,22 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
             <div
               key={toast.id}
               role="status"
-              className="fixed inset-x-4 bottom-4 z-50 mx-auto w-fit max-w-md rounded-full border border-rule bg-surface px-5 py-2.5 text-sm text-foreground shadow-lg"
+              className="fixed inset-x-4 bottom-4 z-50 mx-auto flex w-fit max-w-md items-center gap-4 rounded-full border border-rule bg-surface px-5 py-2.5 text-sm text-foreground shadow-lg"
             >
-              {toast.text}
+              <span>{toast.text}</span>
+              {toast.action ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const action = toast.action!;
+                    setToast(null);
+                    action.run();
+                  }}
+                  className="shrink-0 font-medium underline underline-offset-4"
+                >
+                  {toast.action.label}
+                </button>
+              ) : null}
             </div>,
             document.body,
           )

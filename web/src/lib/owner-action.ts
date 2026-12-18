@@ -31,3 +31,11 @@ export async function asOwner<T>(fn: (ownerId: string) => Promise<T>): Promise<A
     return { ok: false, error: messageFor(error) };
   }
 }
+
+/** A TMDB film ID from the browser, or an InputError. */
+export function tmdbIdOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 999_999_999) {
+    throw new InputError("That isn't a TMDB film.");
+  }
+  return value;
+}
