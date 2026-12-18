@@ -26,6 +26,8 @@ type OwnerTools = {
   openMarkWatched: (film: PickedFilm) => void;
   /** Tell the lists what changed and show `text` as a toast. */
   notify: (change: WatchedChange, text: string) => void;
+  /** Show a message for a few seconds. */
+  toast: (text: string) => void;
   subscribe: (listener: (change: WatchedChange) => void) => () => void;
 };
 
@@ -35,6 +37,7 @@ const OwnerToolsContext = createContext<OwnerTools>({
   openEditor: () => {},
   openMarkWatched: () => {},
   notify: () => {},
+  toast: () => {},
   subscribe: () => () => {},
 });
 
@@ -110,6 +113,7 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
         setMarking(film);
       },
       notify,
+      toast: (text) => setToast({ id: Date.now(), text }),
       subscribe,
     }),
     [isOwner, notify, subscribe],
