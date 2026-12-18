@@ -2,6 +2,7 @@ import { Section } from "@/components/section";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { WatchedPreview } from "@/components/watched-preview";
+import { WatchlistSection } from "@/components/watchlist-section";
 import { getRecentWatched, getWatchedCount } from "@/lib/watched";
 
 // Placeholder copy: the Owner writes the real Hero and About text.
@@ -25,6 +26,8 @@ export default async function Home() {
         <Section id="recommendations" number="01" title={<>Recommendations</>}>
           <p>Two rows of picks will live here: For you, and New releases.</p>
         </Section>
+
+        <WatchlistSection />
 
         <Section id="watched" number="02" title={<>Watched</>}>
           <p className="mb-10">

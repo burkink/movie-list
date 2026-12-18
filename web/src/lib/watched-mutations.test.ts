@@ -10,7 +10,10 @@ import {
   addWatched,
   fetchStatuses,
   fetchWatchedEntry,
+  fetchWatchlist,
+  removeFromWatchlist,
   removeWatched,
+  saveToWatchlist,
   updateWatched,
   upsertFilm,
 } from "./watched-mutations";
@@ -106,5 +109,59 @@ describe("fetchStatuses", () => {
       2: { status: "watchlist", liked: null },
     });
     expect((await fetchStatuses(db, OWNER, [])).size).toBe(0);
+  });
+});
+
+describe("Watchlist", () => {
+  beforeAll(async () => {
+    for (const r of [row(20, "Twenty"), row(21, "Twenty-one"), row(22, "Twenty-two")]) await upsertFilm(db, r);
+  });
+
+  it("saves a Film once, and lists the newest first", async () => {
+    expect(await saveToWatchlist(db, OWNER, 20)).toBe("saved");
+    await pg.query("update user_films set created_at = now() - interval '1 day' where tmdb_id = 20");
+    expect(await saveToWatchlist(db, OWNER, 21)).toBe("saved");
+    expect(await saveToWatchlist(db, OWNER, 21)).toBe("already-saved");
+    expect(await userRows(21)).toEqual([{ status: "watchlist", liked: null, comment: null }]);
+    const list = await fetchWatchlist(db, OWNER);
+    expect(list.map((f) => f.tmdbId)).toEqual([21, 2, 20]) // 20 was saved a day earlier;
+    expect(list[0]).toEqual({ tmdbId: 21, title: "Twenty-one", year: 2025, posterPath: null });
+  });
+
+  it("refuses to save a Film that is already watched, and leaves it as it was", async () => {
+    await addWatched(db, OWNER, 22, { liked: true, watchedOn: "2026-12-01", comment: "Great" });
+    expect(await saveToWatchlist(db, OWNER, 22)).toBe("watched");
+    expect(await userRows(22)).toEqual([{ status: "watched", liked: true, comment: "Great" }]);
+    expect((await fetchWatchlist(db, OWNER)).map((f) => f.tmdbId)).not.toContain(22);
+  });
+
+  it("removes only Watchlist entries, never a Watched film", async () => {
+    expect(await removeFromWatchlist(db, OWNER, 20)).toBe(true);
+    expect(await removeFromWatchlist(db, OWNER, 20)).toBe(false);
+    expect(await removeFromWatchlist(db, OWNER, 22)).toBe(false);
+    expect(await userRows(20)).toEqual([]);
+    expect(await userRows(22)).toHaveLength(1);
+  });
+
+  it("turns a saved Film into a Watched film in place, leaving one row", async () => {
+    expect(await addWatched(db, OWNER, 21, { liked: true, watchedOn: "2026-12-18", comment: null })).toBe("added");
+    expect(await userRows(21)).toEqual([{ status: "watched", liked: true, comment: null }]);
+    expect((await fetchWatchlist(db, OWNER)).map((f) => f.tmdbId)).toEqual([2]);
+  });
+
+  it("keeps each user's Watchlist apart", async () => {
+    await pg.query("insert into user_films (user_id, tmdb_id, status) values ('someone-else', 20, 'watchlist')");
+    expect((await fetchWatchlist(db, OWNER)).map((f) => f.tmdbId)).toEqual([2]);
+    expect(await removeFromWatchlist(db, OWNER, 20)).toBe(false);
+    expect(await saveToWatchlist(db, OWNER, 20)).toBe("saved");
+  });
+
+  it("can't give a Watchlist entry a verdict or a watch date (database check)", async () => {
+    await expect(
+      pg.query("insert into user_films (user_id, tmdb_id, status, liked) values ('x', 20, 'watchlist', true)"),
+    ).rejects.toThrow(/user_films_watchlist_has_no_verdict/);
+    await expect(
+      pg.query("update user_films set watched_on = '2026-12-01' where user_id = $1 and tmdb_id = 20", [OWNER]),
+    ).rejects.toThrow(/user_films_watchlist_has_no_verdict/);
   });
 });

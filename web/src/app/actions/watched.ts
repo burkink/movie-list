@@ -1,6 +1,6 @@
 "use server";
 
-// The Owner's server actions for ⌘K search and Watched films (ticket 08). Every action checks
+// The Owner's server actions for ⌘K search, Watched films (ticket 08) and the Watchlist (ticket 09). Every action checks
 // requireOwner() before anything else, so Visitors can't spend the TMDB key or touch the data.
 // Writes update the cache tags, so the Owner sees the change at once and everyone else on their
 // next request.
@@ -16,11 +16,15 @@ import {
   addWatched,
   fetchStatuses,
   fetchWatchedEntry,
+  fetchWatchlist,
   type FilmStatus,
+  removeFromWatchlist,
   removeWatched,
+  saveToWatchlist,
   updateWatched,
   upsertFilm,
   type WatchedEntry,
+  type WatchlistCard,
 } from "@/lib/watched-mutations";
 
 export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -122,6 +126,40 @@ export async function removeWatchedFilm(tmdbId: unknown): Promise<ActionResult<n
     const id = tmdbIdOf(tmdbId);
     if (!(await removeWatched(db(), ownerId, id))) throw new InputError("That film isn't in Watched any more.");
     refresh(id);
+    return null;
+  });
+}
+
+/** The Owner's Watchlist. Loaded by the Owner's browser only, so it never reaches cached HTML. */
+export async function getWatchlist(): Promise<ActionResult<WatchlistCard[]>> {
+  return asOwner((ownerId) => fetchWatchlist(db(), ownerId));
+}
+
+/**
+ * Save a TMDB film to the Watchlist. A film already watched is refused; one already saved is left
+ * as it is. Neither calls TMDB.
+ */
+export async function saveFilm(tmdbId: unknown): Promise<ActionResult<"saved" | "already-saved">> {
+  return asOwner(async (ownerId) => {
+    const id = tmdbIdOf(tmdbId);
+    const database = db();
+    const status = (await fetchStatuses(database, ownerId, [id])).get(id);
+    if (status?.status === "watched") throw new InputError("You've already watched this film.");
+    if (status?.status === "watchlist") return "already-saved";
+    await upsertFilm(database, await fetchFilmRow(id));
+    updateTag(filmTag(id)); // its film page may have been cached before the details were stored
+    const outcome = await saveToWatchlist(database, ownerId, id);
+    if (outcome === "watched") throw new InputError("You've already watched this film.");
+    return outcome;
+  });
+}
+
+/** Take a film off the Watchlist. Nothing public shows the Watchlist, so no cache changes. */
+export async function unsaveFilm(tmdbId: unknown): Promise<ActionResult<null>> {
+  return asOwner(async (ownerId) => {
+    if (!(await removeFromWatchlist(db(), ownerId, tmdbIdOf(tmdbId)))) {
+      throw new InputError("That film isn't on the Watchlist any more.");
+    }
     return null;
   });
 }

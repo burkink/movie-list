@@ -4,20 +4,28 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createPortal } from "react-dom";
 
 import { EditWatchedDialog } from "@/components/edit-watched-dialog";
+import { MarkWatchedForm } from "@/components/mark-watched-form";
+import { OwnerDialog } from "@/components/owner-dialog";
 import { type PickedFilm, SearchPalette } from "@/components/search-palette";
 import { authClient } from "@/lib/auth-client";
 
-/** What changed, so client lists (the /watched grid) can update without reloading. */
+/** What changed, so client lists (the /watched grid, the Watchlist) can update without reloading. */
 export type WatchedChange =
   | { type: "added"; tmdbId: number }
   | { type: "updated"; tmdbId: number; liked: boolean }
-  | { type: "removed"; tmdbId: number };
+  | { type: "removed"; tmdbId: number }
+  | { type: "saved"; film: PickedFilm }
+  | { type: "unsaved"; tmdbId: number };
 
 type OwnerTools = {
   /** Only the Owner can log in (ticket 03), so any session is the Owner's. The server checks again. */
   isOwner: boolean;
   openSearch: () => void;
   openEditor: (film: PickedFilm) => void;
+  /** The Mark watched form for a saved film. */
+  openMarkWatched: (film: PickedFilm) => void;
+  /** Tell the lists what changed and show `text` as a toast. */
+  notify: (change: WatchedChange, text: string) => void;
   subscribe: (listener: (change: WatchedChange) => void) => () => void;
 };
 
@@ -25,6 +33,8 @@ const OwnerToolsContext = createContext<OwnerTools>({
   isOwner: false,
   openSearch: () => {},
   openEditor: () => {},
+  openMarkWatched: () => {},
+  notify: () => {},
   subscribe: () => () => {},
 });
 
@@ -51,6 +61,7 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
   const isOwner = Boolean(session);
   const [searchOpen, setSearchOpen] = useState(false);
   const [editing, setEditing] = useState<PickedFilm | null>(null);
+  const [marking, setMarking] = useState<PickedFilm | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const listeners = useRef(new Set<(change: WatchedChange) => void>());
 
@@ -72,6 +83,7 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setEditing(null);
+        setMarking(null);
         setSearchOpen(true);
       }
     }
@@ -93,9 +105,14 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
         setSearchOpen(false);
         setEditing(film);
       },
+      openMarkWatched: (film) => {
+        setSearchOpen(false);
+        setMarking(film);
+      },
+      notify,
       subscribe,
     }),
-    [isOwner, subscribe],
+    [isOwner, notify, subscribe],
   );
 
   return (
@@ -112,7 +129,26 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
             setSearchOpen(false);
             notify({ type: "added", tmdbId: film.tmdbId }, `Added ${film.title} to Watched.`);
           }}
+          onSavedChange={(film, saved) =>
+            saved
+              ? notify({ type: "saved", film }, `Saved ${film.title} to the Watchlist.`)
+              : notify({ type: "unsaved", tmdbId: film.tmdbId }, `Removed ${film.title} from the Watchlist.`)
+          }
         />
+      ) : null}
+      {isOwner && marking ? (
+        <OwnerDialog label={`Mark ${marking.title} watched`} onCancel={() => setMarking(null)}>
+          <MarkWatchedForm
+            key={marking.tmdbId}
+            film={marking}
+            onCancel={() => setMarking(null)}
+            onDone={(outcome) => {
+              setMarking(null);
+              if (outcome === "exists") setEditing(marking);
+              else notify({ type: "added", tmdbId: marking.tmdbId }, `Added ${marking.title} to Watched.`);
+            }}
+          />
+        </OwnerDialog>
       ) : null}
       {isOwner && editing ? (
         <EditWatchedDialog

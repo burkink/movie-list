@@ -63,6 +63,9 @@ describe("Owner only", () => {
     expect(await actions.getWatchedEntry(10)).toEqual(refused);
     expect(await actions.updateWatchedFilm(10, entry)).toEqual(refused);
     expect(await actions.removeWatchedFilm(10)).toEqual(refused);
+    expect(await actions.getWatchlist()).toEqual(refused);
+    expect(await actions.saveFilm(10)).toEqual(refused);
+    expect(await actions.unsaveFilm(10)).toEqual(refused);
 
     expect(searchMovies).not.toHaveBeenCalled();
     expect(fetchFilmRow).not.toHaveBeenCalled();
@@ -134,5 +137,54 @@ describe("edit, remove and search", () => {
       ],
     });
     expect(await actions.searchFilms("   ")).toEqual({ ok: true, value: [] });
+  });
+});
+
+describe("Watchlist", () => {
+  it("saves a film with its TMDB details, once", async () => {
+    expect(await actions.saveFilm(30)).toEqual({ ok: true, value: "saved" });
+    expect(fetchFilmRow).toHaveBeenCalledWith(30);
+    expect(updateTag.mock.calls.flat()).toEqual(["film-30"]);
+    fetchFilmRow.mockClear();
+    expect(await actions.saveFilm(30)).toEqual({ ok: true, value: "already-saved" });
+    expect(fetchFilmRow).not.toHaveBeenCalled();
+    expect(await count("select count(*) n from user_films where tmdb_id = 30 and status = 'watchlist'")).toBe(1);
+    expect(await actions.getWatchlist()).toEqual({
+      ok: true,
+      value: [{ tmdbId: 30, title: "Film 30", year: 2025, posterPath: null }],
+    });
+  });
+
+  it("refuses to save a film that is already watched, without calling TMDB", async () => {
+    expect(await actions.saveFilm(10)).toEqual({ ok: false, error: "You've already watched this film." });
+    expect(fetchFilmRow).not.toHaveBeenCalled();
+    expect(await count("select count(*) n from user_films where tmdb_id = 10 and status = 'watched'")).toBe(1);
+  });
+
+  it("marks a saved film watched in place: one row, now watched, off the Watchlist", async () => {
+    expect(await actions.addWatchedFilm(30, entry)).toEqual({ ok: true, value: "added" });
+    expect(await count("select count(*) n from user_films where tmdb_id = 30")).toBe(1);
+    expect(await count("select count(*) n from user_films where tmdb_id = 30 and status = 'watched' and liked")).toBe(1);
+    expect(await actions.getWatchlist()).toEqual({ ok: true, value: [] });
+    expect(updateTag.mock.calls.flat()).toEqual(expect.arrayContaining(["watched", "stats", "film-30"]));
+  });
+
+  it("removes a saved film, and never a Watched one", async () => {
+    await actions.saveFilm(31);
+    updateTag.mockReset();
+    expect(await actions.unsaveFilm(31)).toEqual({ ok: true, value: null });
+    expect(await actions.unsaveFilm(31)).toMatchObject({ ok: false });
+    expect(await actions.unsaveFilm(30)).toMatchObject({ ok: false });
+    expect(await count("select count(*) n from user_films where tmdb_id = 30")).toBe(1);
+    expect(updateTag).not.toHaveBeenCalled();
+  });
+
+  it("marks saved films in search results", async () => {
+    await actions.saveFilm(32);
+    searchMovies.mockResolvedValue([{ tmdbId: 32, title: "Film 32", year: 2025, posterPath: null }]);
+    expect(await actions.searchFilms("film 32")).toEqual({
+      ok: true,
+      value: [{ tmdbId: 32, title: "Film 32", year: 2025, posterPath: null, status: { status: "watchlist", liked: null } }],
+    });
   });
 });

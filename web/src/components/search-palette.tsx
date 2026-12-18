@@ -3,10 +3,9 @@
 import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { addWatchedFilm, searchFilms, type SearchResult } from "@/app/actions/watched";
+import { saveFilm, searchFilms, type SearchResult, unsaveFilm } from "@/app/actions/watched";
+import { MarkWatchedForm } from "@/components/mark-watched-form";
 import { OwnerDialog } from "@/components/owner-dialog";
-import { WatchedForm } from "@/components/watched-form";
-import { localToday } from "@/lib/watched-input";
 
 const THUMB = "https://image.tmdb.org/t/p/w92";
 const DEBOUNCE_MS = 250;
@@ -43,18 +42,28 @@ function Badge({ result }: { result: SearchResult }) {
   return null;
 }
 
+/** The second action on a result: Save it to the Watchlist, or Remove it from there. */
+function secondaryAction(result: SearchResult): "Save" | "Remove" | null {
+  if (result.status?.status === "watched") return null;
+  return result.status?.status === "watchlist" ? "Remove" : "Save";
+}
+
 /**
- * The Owner's ⌘K palette: search TMDB, then mark a film watched or edit one already watched.
- * Keyboard first: type, ↑/↓ to move, Enter to choose, Esc to go back or close.
+ * The Owner's ⌘K palette: search TMDB, then mark a film watched, edit one already watched, or save
+ * one to the Watchlist. Keyboard first: type, ↑/↓ to move, Enter to choose, Shift-Enter to save or
+ * remove, Esc to go back or close.
  */
 export function SearchPalette({
   onClose,
   onEdit,
   onAdded,
+  onSavedChange,
 }: {
   onClose: () => void;
   onEdit: (film: PickedFilm) => void;
   onAdded: (film: PickedFilm) => void;
+  /** After a film is saved to the Watchlist or removed from it. */
+  onSavedChange: (film: PickedFilm, saved: boolean) => void;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
@@ -63,6 +72,7 @@ export function SearchPalette({
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const [adding, setAdding] = useState<SearchResult | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
   const latest = useRef(0);
 
   function changeQuery(value: string) {
@@ -106,10 +116,31 @@ export function SearchPalette({
     else setAdding(result);
   }
 
+  // Save or Remove stays in the palette, so the Owner can save several films in a row.
+  async function toggleSaved(result: SearchResult | undefined) {
+    const action = result && secondaryAction(result);
+    if (!result || !action || busy !== null) return;
+    setBusy(result.tmdbId);
+    const res = action === "Save" ? await saveFilm(result.tmdbId) : await unsaveFilm(result.tmdbId);
+    setBusy(null);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setError(null);
+    const saved = action === "Save";
+    setResults((prev) =>
+      prev.map((r) =>
+        r.tmdbId === result.tmdbId ? { ...r, status: saved ? { status: "watchlist", liked: null } : null } : r,
+      ),
+    );
+    onSavedChange(result, saved);
+  }
+
   const hasQuery = query.trim().length > 0;
   const message = !hasQuery
     ? "Type a film title to search TMDB."
-    : error
+    : error && results.length === 0
       ? error
       : searching && results.length === 0
         ? "Searching…"
@@ -120,30 +151,11 @@ export function SearchPalette({
   return (
     <OwnerDialog label="Search films" placement="top" onCancel={() => (adding ? setAdding(null) : onClose())}>
       {adding ? (
-        <div className="p-5 sm:p-6">
-          <div className="mb-6 flex items-center gap-4">
-            <Thumb film={adding} size="md" />
-            <div className="min-w-0">
-              <p className="text-xs tracking-widest text-muted uppercase">Mark watched</p>
-              <h2 className="mt-1 font-serif text-2xl leading-tight">
-                {adding.title}
-                {adding.year ? <span className="text-muted"> ({adding.year})</span> : null}
-              </h2>
-            </div>
-          </div>
-          <WatchedForm
-            initial={{ liked: false, watchedOn: localToday(), comment: null }}
-            submitLabel="Add to Watched"
-            onCancel={() => setAdding(null)}
-            onSubmit={async (value) => {
-              const res = await addWatchedFilm(adding.tmdbId, value);
-              if (!res.ok) return res.error;
-              if (res.value === "exists") onEdit(adding);
-              else onAdded(adding);
-              return null;
-            }}
-          />
-        </div>
+        <MarkWatchedForm
+          film={adding}
+          onCancel={() => setAdding(null)}
+          onDone={(outcome) => (outcome === "exists" ? onEdit(adding) : onAdded(adding))}
+        />
       ) : (
         <div>
           <div className="flex items-center gap-3 border-b border-rule px-4">
@@ -171,7 +183,8 @@ export function SearchPalette({
                   setActive((a) => Math.max(a - 1, 0));
                 } else if (event.key === "Enter") {
                   event.preventDefault();
-                  choose(results[active]);
+                  if (event.shiftKey) toggleSaved(results[active]);
+                  else choose(results[active]);
                 }
               }}
               className="w-full bg-transparent py-4 text-base text-foreground outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
@@ -196,19 +209,42 @@ export function SearchPalette({
                   <span className="text-xs text-muted">{result.year ?? "Year unknown"}</span>
                 </span>
                 <Badge result={result} />
-                <span className={`shrink-0 text-xs ${i === active ? "text-foreground" : "text-muted"}`}>
-                  {result.status?.status === "watched" ? "Edit" : "Mark watched"}
+                <span className="flex shrink-0 flex-col items-end gap-1 text-xs sm:flex-row sm:items-center sm:gap-3">
+                  <span className={i === active ? "text-foreground" : "text-muted"}>
+                    {result.status?.status === "watched" ? "Edit" : "Mark watched"}
+                  </span>
+                  {secondaryAction(result) ? (
+                    // The keyboard path is Shift-Enter on the active result, so the button stays out of the Tab order.
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      disabled={busy !== null}
+                      aria-label={`${secondaryAction(result)} ${result.title}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        toggleSaved(result);
+                      }}
+                      className="rounded-full border border-rule px-2 py-0.5 text-muted hover:border-foreground hover:text-foreground disabled:opacity-50"
+                    >
+                      {busy === result.tmdbId ? "…" : secondaryAction(result)}
+                    </button>
+                  ) : null}
                 </span>
               </li>
             ))}
           </ul>
+          {error && results.length > 0 ? (
+            <p role="alert" className="px-5 pb-3 text-sm text-red-600 dark:text-red-400">
+              {error}
+            </p>
+          ) : null}
           {message ? (
             <p role="status" className="px-5 pb-5 text-sm text-muted">
               {message}
             </p>
           ) : null}
           <p className="hidden border-t border-rule px-5 py-2.5 text-xs text-muted sm:block">
-            ↑ ↓ to move · Enter to choose · Esc to close
+            ↑ ↓ to move · Enter to choose · ⇧ Enter to save or remove · Esc to close
           </p>
         </div>
       )}
