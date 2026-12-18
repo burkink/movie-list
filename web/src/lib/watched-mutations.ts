@@ -4,7 +4,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { films, userFilms } from "@/db/schema";
+import { dismissals, films, userFilms } from "@/db/schema";
 import type { FilmRow } from "@/lib/tmdb-map";
 import type { WatchedInput } from "@/lib/watched-input";
 
@@ -58,7 +58,10 @@ export async function addWatched(
       setWhere: sql`${userFilms.status} = 'watchlist'`,
     })
     .returning({ tmdbId: userFilms.tmdbId });
-  return rows.length === 1 ? "added" : "exists";
+  if (rows.length !== 1) return "exists";
+  // A Watched film needs no Dismissal: drop any, so the Dismissed list holds no Watched films.
+  await database.delete(dismissals).where(and(eq(dismissals.userId, ownerId), eq(dismissals.tmdbId, tmdbId)));
+  return "added";
 }
 
 /** Change the verdict, date and comment of a Watched film. False if it isn't watched. */
@@ -123,19 +126,25 @@ export async function fetchStatuses(
 
 /**
  * Save a Film to the Watchlist. A Film that is already watched is refused ("watched") and one
- * already saved is left alone, so a Watched film never goes back to the Watchlist.
+ * already saved is left alone, so a Watched film never goes back to the Watchlist. Saving a
+ * dismissed Film ends its Dismissal in the same statement: one state wins (ticket 12).
  */
 export async function saveToWatchlist(
   database: AnyPgDatabase,
   ownerId: string,
   tmdbId: number,
 ): Promise<"saved" | "already-saved" | "watched"> {
-  const rows = await database
-    .insert(userFilms)
-    .values({ userId: ownerId, tmdbId, status: "watchlist" })
-    .onConflictDoNothing({ target: [userFilms.userId, userFilms.tmdbId] })
-    .returning({ tmdbId: userFilms.tmdbId });
-  if (rows.length === 1) return "saved";
+  const result = await database.execute(sql`
+    with undismiss as (
+      delete from ${dismissals}
+      where user_id = ${ownerId} and tmdb_id = ${tmdbId}
+        and not exists (select 1 from ${userFilms} where user_id = ${ownerId} and tmdb_id = ${tmdbId})
+    )
+    insert into ${userFilms} (user_id, tmdb_id, status)
+    values (${ownerId}, ${tmdbId}, 'watchlist')
+    on conflict (user_id, tmdb_id) do nothing
+    returning tmdb_id`);
+  if ((result as unknown as { rows: unknown[] }).rows.length === 1) return "saved";
   const status = (await fetchStatuses(database, ownerId, [tmdbId])).get(tmdbId);
   return status?.status === "watched" ? "watched" : "already-saved";
 }
