@@ -2,7 +2,7 @@
 
 **What to build:** Section 01 shows a **For you** row above New releases. Refresh now updates both rows in parallel, each with its own loading state and "refreshed X ago", and each row updates as soon as it's ready. For you is built by sending the Owner's Watched films and exclusions to the Cloud Run API and storing the 12 returned Films as a Batch, with TMDB details filled in. If the API fails or times out, For you keeps its previous Batch, a toast explains why, and New releases still refreshes (spec §4, §5.1, §8).
 
-**Blocked by:** 10: Decide on TMDB's ML clause; 11: New-releases row and Refresh; 14: Train-model workflow and Cloud Run deploy
+**Blocked by:** 10: Decide on TMDB's ML clause (resolved: risk accepted, spec §15); 11: New-releases row and Refresh; 14: Train-model workflow and Cloud Run deploy
 
 **Status:** ready-for-agent
 

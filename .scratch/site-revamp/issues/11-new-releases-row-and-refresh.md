@@ -2,7 +2,7 @@
 
 **What to build:** The first end-to-end recommendation path, with no ML involved. Section 01 shows a **New releases** row of 12 Films released in 2024 or later, picked from Films similar to the Owner's recent Liked films, with "refreshed X ago". The logged-in Owner sees a **Refresh** button. It puts the row into a card-shaped loading state, builds a new Batch that avoids Watched films, the Watchlist, Dismissals and Recently shown Films, and shows it. Visitors see the current Batch (spec §5.2, §8, ADR 0005).
 
-**Blocked by:** 03: Owner login; 04: Import the 700 films and show them in 02 Watched; 10: Decide on TMDB's ML clause
+**Blocked by:** 03: Owner login; 04: Import the 700 films and show them in 02 Watched; 10: Decide on TMDB's ML clause (resolved: risk accepted, spec §15)
 
 **Status:** ready-for-agent
 
