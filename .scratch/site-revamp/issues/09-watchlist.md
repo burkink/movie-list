@@ -4,7 +4,7 @@
 
 **Blocked by:** 08: ⌘K search and add / edit / remove a Watched film
 
-**Status:** in-progress
+**Status:** resolved
 
 - [x] Search results offer Save next to Watched. Films already on the Watchlist show a "Saved" badge with Mark watched and Remove.
 - [x] Mark watched turns the Watchlist entry into a Watched film in place (no duplicate rows), with Liked, date and comment.
@@ -32,3 +32,4 @@
     - Remove on *Perfect Days* emptied the section.
     - Afterwards I removed *Past Lives* from Watched. The dev data is back to 695 Watched films and no Watchlist rows.
     - Visitor HTML for `/`, `/watched` and `/stats` has no Watchlist entries; only the component's name appears in the script payload.
+- 2026-12-18: Merged as PR #81 (5ef0e9e). On production, logged in as the Owner: the Watchlist section loads between Recommendations and Watched (empty), and ⌘K results show Mark watched and Save with the ⇧ Enter hint. Nothing was saved during the check.
