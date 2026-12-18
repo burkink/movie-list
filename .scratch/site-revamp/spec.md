@@ -105,7 +105,7 @@ Sticky top nav: site name, links (Recommendations, Watched and About jump to sec
 | --- | --- | --- | --- |
 | | **Hero** | Headline, intro (placeholder copy for the Owner to write) | |
 | 01 | **Recommendations** | Two poster rows: **For you** and **New releases**, each labelled "refreshed X ago" | **Refresh** button (refreshes both rows). Save / Not now / Not interested on each card. |
-| | **Watchlist** | (hidden) | Poster grid of saved Films with "Mark watched" and "Remove" |
+| | **Watchlist** | (hidden) | Poster grid of saved Films, newest first, with "Mark watched" (the same form as adding a Watched film) and "Remove" |
 | 02 | **Watched** | The total count and two rows of the most recently watched Films (12 cards at the widest grid, fewer on narrower screens), then a **See all** link to `/watched` | Edit on each card (Liked, date, comment, remove) |
 | | **About** | Bio (placeholder copy) | |
 | | Footer | TMDB attribution logo and notice (the only place the logo appears), "back to top" | |
@@ -130,7 +130,8 @@ A real page with the poster, year, runtime, genres, director(s), top cast, TMDB 
 - Each result shows its poster, title and year. Then:
   - **Already watched**: a "Watched · 👍" badge and **Edit**.
   - **On the Watchlist**: a "Saved" badge with **Mark watched** and **Remove**.
-  - **Otherwise**: **Watched** opens an inline form (Liked checkbox, date defaulting to today, comment), and **Save** adds it to the Watchlist.
+  - **Otherwise**: **Mark watched** opens an inline form (Liked checkbox, date defaulting to today, comment), and **Save** adds it to the Watchlist.
+  - Enter runs the first action (Edit or Mark watched) and Shift-Enter the second (Save or Remove). Save and Remove keep the palette open, so several films can be saved in a row. A Watched film can't be saved.
 - Visitors never see search: every keystroke would spend the TMDB key.
 
 ### Refresh UX

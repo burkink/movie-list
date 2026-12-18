@@ -4,7 +4,7 @@
 
 **Blocked by:** 03: Owner login; 04: Import the 700 films and show them in 02 Watched
 
-**Status:** in-progress
+**Status:** resolved
 
 - [x] The palette is owner-only and keyboard-first (arrow keys, Enter, Esc). Search calls TMDB through a server action, debounced at about 250 ms, with the TMDB token kept on the server.
 - [x] Adding a Film upserts its TMDB details (with credits and videos) and creates the Watched film. All mutations go through `requireOwner()`.
@@ -28,3 +28,4 @@
     - On `/watched` with 96 cards loaded, toggling 👍 on card 61 kept the scroll position and all 96 cards (then I set it back).
     - Removing via the card's Edit button asked for confirmation and dropped the card and the count back to 695.
     - Visitor HTML has no Search button, no Edit buttons and no comment.
+- 2026-12-17: Merged as PR #80 (ee49f68), after the Owner added `TMDB_API_KEY` in Vercel. On production, logged in as the Owner: the Search button and 12 card Edit buttons show, ⌘K search returns TMDB results with Love Actually marked "Watched · Edit", and Esc closes the palette (the first Esc clears the search text). No production data was changed during the check.
