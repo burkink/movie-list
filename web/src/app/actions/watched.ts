@@ -8,8 +8,8 @@ import { updateTag } from "next/cache";
 
 import { db } from "@/db";
 import { filmTag, STATS_TAG, WATCHED_TAG } from "@/lib/cache-tags";
-import { NotOwnerError, requireOwner } from "@/lib/require-owner";
-import { fetchFilmRow, searchMovies, TmdbError } from "@/lib/tmdb";
+import { type ActionResult, asOwner, InputError } from "@/lib/owner-action";
+import { fetchFilmRow, searchMovies } from "@/lib/tmdb";
 import type { SearchHit } from "@/lib/tmdb-map";
 import { latestWatchDate, validateWatchedInput } from "@/lib/watched-input";
 import {
@@ -27,29 +27,10 @@ import {
   type WatchlistCard,
 } from "@/lib/watched-mutations";
 
-export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string };
+export type { ActionResult };
 export type SearchResult = SearchHit & { status: FilmStatus | null };
 
 const QUERY_MAX = 100;
-
-class InputError extends Error {}
-
-/** Runs `fn` for the Owner only, turning expected failures into a message for the UI. */
-async function asOwner<T>(fn: (ownerId: string) => Promise<T>): Promise<ActionResult<T>> {
-  try {
-    await requireOwner();
-    const ownerId = process.env.OWNER_GITHUB_ID!; // requireOwner() checked it is set
-    return { ok: true, value: await fn(ownerId) };
-  } catch (error) {
-    if (error instanceof NotOwnerError || error instanceof InputError) return { ok: false, error: error.message };
-    if (error instanceof TmdbError) {
-      console.error(error.message);
-      return { ok: false, error: "TMDB didn't answer. Please try again." };
-    }
-    console.error("Watched action failed", error);
-    return { ok: false, error: "Something went wrong. Please try again." };
-  }
-}
 
 function tmdbIdOf(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 999_999_999) {

@@ -161,13 +161,15 @@ A real page with the poster, year, runtime, genres, director(s), top cast, TMDB 
 
 ### 5.2 New-releases row (TMDB, in `web/`)
 
-1. **Seeds**: the 5 most recent Liked Watched films, ordered by `watched_on` (newest first), then by `created_at`.
+1. **Seeds**: the 30 most recent Liked Watched films, ordered by `watched_on` (newest first, undated last), then by `created_at`. The first plan was 5, but the Owner's recent likes are mostly older films, and 5 seeds gave only 7 films from 2024 on (ticket 11). 30 seeds gave 38.
 2. **Candidates**: for each seed, call `GET /movie/{id}/recommendations` (first page) and pool the results.
 3. **Filter**:
    - keep only films with a release year ≥ 2024
-   - drop anything excluded by the same rules as For-you, where Recently shown means the last 3 New-releases Batches
+   - drop anything excluded by the same rules as For-you (Watched, Watchlist, active Snoozes, Not interested)
+   - **Recently shown** (the last 3 New-releases Batches) is soft here: those films are left out while enough others exist, and only fill the row up to 12 otherwise. The pool is too small to exclude 36 films outright.
 4. **Rank**: by `seed_hits × vote_average`. `seed_hits` is how many seeds recommended the Film, which rewards films several of the Owner's likes point to.
-5. **Sample**: draw 12 from the top 40 by the same weighted method (in TypeScript), and store them as a New-releases Batch.
+5. **Sample**: draw 12 from the top 40 by the same weighted method (in TypeScript), with scores normalised by the best one (`exp((score / max − 1) / 0.1)`), and store them as a New-releases Batch, ordered by score.
+6. **Details**: fetch full TMDB details (credits, videos) only for picked Films that are missing or were fetched more than 5 months ago, so every card opens a complete film page.
 
 ### 5.3 Actions on a Recommendation
 

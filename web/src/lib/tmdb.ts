@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { TmdbRecommendation } from "@/lib/new-releases";
 import { filmRow, type FilmRow, searchHit, type SearchHit, type TmdbMovieDetails, type TmdbSearchResult } from "@/lib/tmdb-map";
 
 const TMDB = "https://api.themoviedb.org/3";
@@ -52,4 +53,13 @@ export async function fetchFilmRow(tmdbId: number): Promise<FilmRow> {
     language: "en-US",
   });
   return filmRow(details, new Date());
+}
+
+/** TMDB's recommendations for a film: the first page, about 20 films. */
+export async function movieRecommendations(tmdbId: number): Promise<TmdbRecommendation[]> {
+  const data = await tmdbGet<{ results?: TmdbRecommendation[] }>(`/movie/${tmdbId}/recommendations`, {
+    language: "en-US",
+    page: "1",
+  });
+  return data.results ?? [];
 }

@@ -7,6 +7,9 @@ export const WATCHED_TAG = "watched";
 /** 03 Stats (spec §8); updated together with WATCHED_TAG. */
 export const STATS_TAG = "stats";
 
+/** The recommendation rows in 01 Recommendations; a Refresh updates it. */
+export const RECS_TAG = "recs";
+
 /** One Film's page and modal. */
 export function filmTag(tmdbId: number): string {
   return `film-${tmdbId}`;
