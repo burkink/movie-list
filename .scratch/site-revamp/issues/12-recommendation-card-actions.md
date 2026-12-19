@@ -4,7 +4,7 @@
 
 **Blocked by:** 09: Watchlist; 11: New-releases row and Refresh
 
-**Status:** in review
+**Status:** resolved
 
 - [x] All three actions are optimistic in the UI and go through `requireOwner()` server actions. Undo restores the previous state exactly.
 - [x] Snoozes expire after 90 days: an expired Snooze no longer excludes the Film from a Refresh.
@@ -28,3 +28,5 @@
 - Card buttons are text buttons under the title (Save / Not now / Not interested), and wrap to two lines on narrow cards.
 
 **Checked:** 164 tests, lint, typecheck, build (`/` still static). In the browser on the dev DB: each action hides the card at once and shows the right toast; Save shows up in the Watchlist and Undo removes it; after a reload the dismissed cards stay hidden; the drawer lists both kinds with the Snooze end date (18 Mar 2027); Remove brings them back; Undo scrolls the card back into view; at 375 px nothing overflows. The Visitor HTML has no card buttons. The dev DB is back to 0 Dismissals and 0 Watchlist rows.
+
+**Merged (2026-12-18)** in PR #84 (f265be7). Production checked read-only: all 12 cards show Save / Not now / Not interested, and the Dismissed drawer opens (empty).
