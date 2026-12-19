@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * A YouTube trailer behind a click: until then it is a thumbnail, so opening a Film loads no
@@ -9,11 +9,25 @@ import { useState } from "react";
  */
 export function Trailer({ youtubeKey, title }: { youtubeKey: string; title: string }) {
   const [playing, setPlaying] = useState(false);
+  const frame = useRef<HTMLIFrameElement>(null);
+
+  // Closing the film modal, or leaving the film page, doesn't unmount this: Next keeps the old
+  // route mounted but hidden (React Activity), and a hidden YouTube player keeps playing. Hiding
+  // runs this cleanup, so stop the player at once and go back to the thumbnail.
+  useEffect(() => {
+    if (!playing) return;
+    const player = frame.current;
+    return () => {
+      if (player) player.src = "about:blank";
+      setPlaying(false);
+    };
+  }, [playing]);
 
   return (
     <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-surface">
       {playing ? (
         <iframe
+          ref={frame}
           src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtubeKey)}?autoplay=1&rel=0`}
           title={`Trailer for ${title}`}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
