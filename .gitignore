@@ -215,6 +215,7 @@ data/movies**
 models/*.pkl
 models/*.npz
 models/*.npy
+models/*/
 
 # Logs
 logs/

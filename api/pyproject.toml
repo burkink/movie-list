@@ -1,0 +1,17 @@
+[project]
+name = "rec-api"
+version = "0.1.0"
+description = "Stateless FastAPI service that scores the For-you row"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "movie-recs",
+    "uvicorn>=0.32.0",
+]
+
+[tool.uv.sources]
+movie-recs = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.11.0,<0.12.0"]
+build-backend = "uv_build"
