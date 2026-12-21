@@ -3,9 +3,16 @@ name = "movie-recs"
 version = "0.1.0"
 description = "Recommendation model, scoring, and data scripts for the Movie List site"
 requires-python = ">=3.12"
-dependencies = []
+# Scoring (movie_recs.scoring) needs numpy only, so the API image stays small.
+dependencies = ["numpy>=2.3.2"]
 
 [project.optional-dependencies]
+# Training and export (movie_recs.training).
+train = [
+    "implicit>=0.7.3,<0.8.0",
+    "polars>=1.31.0,<2.0.0",
+    "scipy>=1.18.0",
+]
 # One-off legacy import into Neon (scripts/migrate_legacy.py).
 migrate = [
     "polars>=1.31.0,<2.0.0",

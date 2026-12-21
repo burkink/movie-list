@@ -152,8 +152,8 @@ A real page with the poster, year, runtime, genres, director(s), top cast, TMDB 
    - Films in the last 3 For-you Batches (**Recently shown**)
 2. **Matching**: Watched films are matched to MovieLens items via `links.csv` (`imdbId`). Unmatched films are ignored by this row. That covers most films released after 2023 and the 4 rows with no IMDb ID; the New-releases row covers them instead.
 3. **Taste profile**: a one-off ALS fold-in (the same method as `implicit`'s `recalculate_user`), implemented in numpy so the API image doesn't need `implicit`. Confidence weights stay as today: Liked = 4.5, not Liked = 3.0. A test checks that the numpy fold-in matches `implicit`'s output on a fixture model.
-4. **Scoring**: score every item, drop the matched Watched films and everything in `exclude_tmdb_ids`, and keep the top `pool_size` (default 100).
-5. **Sampling**: draw `n` items (default 12) without replacement, with weights proportional to `exp((score - max_score) / T)`, T = 0.1 on normalised scores. The request accepts an optional `seed` so tests are deterministic.
+4. **Scoring**: score every item, drop the matched Watched films, everything in `exclude_tmdb_ids` and items with no TMDB ID in `links.csv` (the site can't show them), and keep the top `pool_size` (default 100). When several MovieLens items share a TMDB ID, only the best-scoring one is kept, so a Batch never repeats a Film.
+5. **Sampling**: draw `n` items (default 12) without replacement, with weights proportional to `exp((score - max_score) / T)`, T = 0.1 on scores divided by the largest absolute score in the pool (the same normalising as the New-releases row). The request accepts an optional `seed` so tests are deterministic.
 6. **Output**: the items ordered by score, each with `tmdb_id` (from `links.csv`), `imdb_id` and `score`.
 7. **Next.js side**:
    - Enrich each returned `tmdb_id` with TMDB details, upserting into `films`.
@@ -305,7 +305,8 @@ Charts are plain HTML and CSS rendered on the server (no chart library, no clien
 ```
 
 - `401`: missing or wrong secret.
-- `422`: invalid body, or `matched_watched == 0` (nothing to build a Taste profile from).
+- `422`: invalid body, or `matched_watched == 0` (nothing to build a Taste profile from). The body is invalid when `watched` is empty, an `imdb_id` isn't `tt` + digits, a TMDB ID isn't positive, `n` is outside 1–50, `pool_size` is outside 1–1000 or smaller than `n`, `temperature` isn't above 0, `seed` is negative, or there's an unknown field. If fewer than `n` Films are left after the exclusions, the API returns what is left.
+- The secret is checked before the body, so an unauthenticated request always gets `401`.
 - `GET /healthz` returns `{ "model_version": "…" }`. Use it for warm-up and deploy checks.
 
 Next.js calls the API with a 60 s timeout (well under Vercel's 300 s function limit, see §9; a cold start takes a few seconds) and treats a timeout like any other failure: the previous Batch stays.
@@ -361,7 +362,7 @@ sequenceDiagram
 1. The Owner runs the **Train model** workflow (`workflow_dispatch`).
 2. It downloads `ml-32m.zip` (cached with `actions/cache`), trains ALS (factors 64, reg 0.05, 15 iterations, as today), and exports:
    - `item_factors.npy` (float32)
-   - `items.parquet` (MovieLens ID ↔ IMDb ↔ TMDB)
+   - `items.csv` (MovieLens ID ↔ IMDb ↔ TMDB, one row per factor row; CSV rather than parquet so scoring needs only numpy)
    - `meta.json` (version, hyperparameters, data cutoff)
 3. It builds a **model image** (`FROM scratch`, only those files) tagged `ml-32m-<date>-<sha>` and pushes it to Artifact Registry.
 4. It triggers **Deploy API** with that tag.
@@ -416,7 +417,7 @@ The Streamlit-era secrets (`APP_PASSWORD`, `GITHUB_TOKEN`, `OMDB_API_KEY`) are r
 ├── GLOSSARY.md
 ├── docs/adr/
 ├── web/                  # Next.js (pnpm), Tailwind, Better Auth, Drizzle ORM + drizzle-kit migrations
-├── api/                  # FastAPI app; depends on ml (workspace) for the scoring module
+├── api/                  # package `rec_api`: FastAPI app; depends on ml (workspace) for the scoring module
 │   └── Dockerfile
 ├── ml/                   # package `movie_recs`: training, export, numpy fold-in + sampling,
 │   │                     #   legacy migration script
@@ -425,7 +426,7 @@ The Streamlit-era secrets (`APP_PASSWORD`, `GITHUB_TOKEN`, `OMDB_API_KEY`) are r
 ```
 
 - **Python**: 3.12, uv workspace, ruff (lint + format, replacing flake8 + isort), pytest with the 65% coverage gate kept.
-  - `movie_recs` keeps scoring (numpy only) separate from training (`implicit`, `polars`) through optional dependency groups, so the API image installs only the scoring extras.
+  - `movie_recs` keeps scoring (`movie_recs.scoring`, numpy only) separate from training (`movie_recs.training`, which needs the `train` extra: `implicit`, `polars`, `scipy`), so the API image installs only numpy on top of FastAPI.
 - **Web**: pnpm, TypeScript strict, ESLint, Vitest, Playwright.
   - Drizzle ORM with the Neon serverless driver. Schema migrations live in `web/drizzle/`, and the SQL in §6.1 is their source.
 - **CI** (`ci.yml`, on PRs):
