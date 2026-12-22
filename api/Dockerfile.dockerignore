@@ -1,0 +1,9 @@
+# Only what the image needs. Everything else (.env, data/, models/, web/) stays out of the build context.
+*
+!pyproject.toml
+!uv.lock
+!api/pyproject.toml
+!api/src
+!ml/pyproject.toml
+!ml/src
+**/__pycache__

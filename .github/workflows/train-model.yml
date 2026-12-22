@@ -1,0 +1,110 @@
+name: Train model
+
+# Trains ALS on MovieLens ml-32m, publishes it as a private model image, then deploys the API with it.
+# Run by hand. Only the MovieLens files are read: no TMDB content (spec §15).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: train-model
+
+# Naming bash turns on pipefail, so a failure inside a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  DATASET: ml-32m
+  # Published at https://files.grouplens.org/datasets/movielens/ml-32m.zip.md5
+  DATASET_MD5: d472be332d4daa821edc399621853b57
+  REGISTRY: us-east1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/movie-list
+
+jobs:
+  train:
+    name: Train and publish the model
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      model_version: ${{ steps.train.outputs.model_version }}
+
+    steps:
+    - name: Check the Google Cloud setup
+      env:
+        GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      run: |
+        if [ -z "$GCP_PROJECT_ID" ]; then
+          echo "::error::GCP_PROJECT_ID is not set. Run scripts/setup_gcp.sh first."
+          exit 1
+        fi
+
+    - uses: actions/checkout@v4
+
+    - name: Cache the MovieLens download
+      id: cache
+      uses: actions/cache@v6
+      with:
+        path: ml-32m.zip
+        key: movielens-${{ env.DATASET_MD5 }}
+
+    - name: Download MovieLens
+      if: steps.cache.outputs.cache-hit != 'true'
+      run: curl -fsSL --retry 3 -o "$DATASET.zip" "https://files.grouplens.org/datasets/movielens/$DATASET.zip"
+
+    - name: Verify and unpack MovieLens
+      run: |
+        echo "$DATASET_MD5  $DATASET.zip" | md5sum --check
+        unzip -q "$DATASET.zip" "$DATASET/ratings.csv" "$DATASET/links.csv" "$DATASET/checksums.txt" -d data/raw
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: true
+
+    - name: Install training dependencies
+      run: uv sync --locked --no-dev --package movie-recs --extra train
+
+    - name: Train
+      id: train
+      env:
+        OPENBLAS_NUM_THREADS: 1
+      run: |
+        uv run --no-sync python -m movie_recs.training --movielens "data/raw/$DATASET" --out model --dataset "$DATASET"
+        echo "model_version=$(jq -r .version model/meta.json)" >> "$GITHUB_OUTPUT"
+        { echo '```json'; cat model/meta.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Sign in to Google Cloud
+      uses: google-github-actions/auth@v3
+      with:
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+    - uses: google-github-actions/setup-gcloud@v3
+
+    - name: Build and push the model image
+      env:
+        MODEL_VERSION: ${{ steps.train.outputs.model_version }}
+        # An attestation would count as an extra version against the registry's keep-2 cleanup policy.
+        BUILDX_NO_DEFAULT_ATTESTATIONS: 1
+      run: |
+        gcloud auth configure-docker us-east1-docker.pkg.dev --quiet
+        docker build -f ml/Dockerfile.model -t "$REGISTRY/model:$MODEL_VERSION" -t "$REGISTRY/model:latest" model
+        docker push "$REGISTRY/model:$MODEL_VERSION"
+        docker push "$REGISTRY/model:latest"
+
+  deploy:
+    name: Deploy
+    needs: train
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-api.yml
+    with:
+      model_version: ${{ needs.train.outputs.model_version }}
+    secrets:
+      REC_API_SECRET: ${{ secrets.REC_API_SECRET }}

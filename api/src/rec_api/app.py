@@ -1,4 +1,4 @@
-"""`POST /v1/recommendations` and `GET /healthz` (spec §7).
+"""`POST /v1/recommendations` and `GET /health` (spec §7).
 
 Run locally with:
 
@@ -84,8 +84,8 @@ def create_app(model: Model | None = None, secret: str | None = None) -> FastAPI
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-    @app.get("/healthz")
-    def healthz(request: Request) -> Health:
+    @app.get("/health")
+    def health(request: Request) -> Health:
         return Health(model_version=request.app.state.model.version)
 
     @app.post("/v1/recommendations", dependencies=[Depends(require_secret)])

@@ -307,7 +307,7 @@ Charts are plain HTML and CSS rendered on the server (no chart library, no clien
 - `401`: missing or wrong secret.
 - `422`: invalid body, or `matched_watched == 0` (nothing to build a Taste profile from). The body is invalid when `watched` is empty, an `imdb_id` isn't `tt` + digits, a TMDB ID isn't positive, `n` is outside 1–50, `pool_size` is outside 1–1000 or smaller than `n`, `temperature` isn't above 0, `seed` is negative, or there's an unknown field. If fewer than `n` Films are left after the exclusions, the API returns what is left.
 - The secret is checked before the body, so an unauthenticated request always gets `401`.
-- `GET /healthz` returns `{ "model_version": "…" }`. Use it for warm-up and deploy checks.
+- `GET /health` returns `{ "model_version": "…" }`. Use it for warm-up and deploy checks. (Not `/healthz`: Cloud Run [reserves some paths ending in `z`](https://docs.cloud.google.com/run/docs/known-issues) and advises against all of them.)
 
 Next.js calls the API with a 60 s timeout (well under Vercel's 300 s function limit, see §9; a cold start takes a few seconds) and treats a timeout like any other failure: the previous Batch stays.
 
@@ -364,18 +364,18 @@ sequenceDiagram
    - `item_factors.npy` (float32)
    - `items.csv` (MovieLens ID ↔ IMDb ↔ TMDB, one row per factor row; CSV rather than parquet so scoring needs only numpy)
    - `meta.json` (version, hyperparameters, data cutoff)
-3. It builds a **model image** (`FROM scratch`, only those files) tagged `ml-32m-<date>-<sha>` and pushes it to Artifact Registry.
-4. It triggers **Deploy API** with that tag.
+3. It builds a **model image** (`FROM scratch`, only those files) tagged `ml-32m-<date>-<sha>` and `latest`, and pushes it to Artifact Registry.
+4. It calls **Deploy API** with that tag.
 
 ### Deploy the API
 
-1. Runs on push to `main` touching `api/**`, or when triggered by the training workflow.
-2. The API image is built `FROM python:3.12-slim`. It `COPY --from` the current model image, so code-only deploys reuse the latest model. It is pushed to Artifact Registry.
+1. Runs on push to `main` touching the API, the scoring module or `uv.lock`, when called by the training workflow, or by hand with a model tag. It does nothing until the Google Cloud setup is done and a model image exists.
+2. The API image is built `FROM python:3.12-slim`. It copies its model files from a model image (`latest` unless a tag is given), so code-only deploys reuse the latest model. It is pushed to Artifact Registry.
 3. `gcloud run deploy` with min instances 0, max 1, 1 GiB memory and `REC_API_SECRET` from an environment variable.
-4. A smoke check hits `/healthz` and verifies `model_version`.
-5. Artifact Registry cleanup policies keep the latest 2 tags of each image, to stay inside the free storage.
+4. A smoke check hits `/health`, verifies `model_version`, and asks for one set of 12 recommendations with the secret.
+5. Artifact Registry cleanup policies keep the latest 2 versions of each image, to stay inside the free storage (an API image is about 96 MB compressed, a model image 21 MB).
 
-GitHub authenticates to Google Cloud with Workload Identity Federation, so no service-account JSON key is stored anywhere.
+GitHub authenticates to Google Cloud with Workload Identity Federation, so no service-account JSON key is stored anywhere. Only this repository's `main` branch can sign in. `scripts/setup_gcp.sh` walks the Owner through the whole setup and can be re-run safely.
 
 ## 9. Free-tier infrastructure
 
@@ -403,7 +403,7 @@ Names only; values live in each platform's secret store.
 | --- | --- |
 | Vercel (web) | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `OWNER_GITHUB_ID`, `TMDB_API_TOKEN` (v4 read token) or `TMDB_API_KEY` (v3 key), `REC_API_URL`, `REC_API_SECRET` |
 | Cloud Run (api) | `REC_API_SECRET` |
-| GitHub Actions | `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `REC_API_SECRET`, plus `DATABASE_URL_E2E` and `TMDB_API_TOKEN` for the Playwright job |
+| GitHub Actions | Variables (not secret): `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`. Secrets: `REC_API_SECRET`, plus `DATABASE_URL_E2E` and `TMDB_API_TOKEN` for the Playwright job |
 | Local dev | `.env` files per app, ignored by git. `web/.env.example` and `api/.env.example` list the names. |
 
 The Streamlit-era secrets (`APP_PASSWORD`, `GITHUB_TOKEN`, `OMDB_API_KEY`) are retired at cutover. Revoke the GitHub token and the OMDB key once Streamlit is shut down.
@@ -475,9 +475,9 @@ The script is idempotent (upserts), so it is run once during development and aga
 
 | Risk | Mitigation |
 | --- | --- |
-| A Cloud Run cold start plus loading the model exceeds the Vercel function timeout | Small image (numpy-only scoring, factors loaded once at startup). The API call's timeout sits under the Vercel limit. The previous Batch stays on failure. Optionally, Next.js can hit `/healthz` when the Owner logs in to warm the API. |
+| A Cloud Run cold start plus loading the model exceeds the Vercel function timeout | Small image (numpy-only scoring, factors loaded once at startup). The API call's timeout sits under the Vercel limit. The previous Batch stays on failure. Optionally, Next.js can hit `/health` when the Owner logs in to warm the API. |
 | The MovieLens catalogue ends in 2023 | The New-releases row ([ADR 0005](../../docs/adr/0005-two-recommendation-rows.md)). Retrain when GroupLens publishes a newer dataset. |
-| Artifact Registry's free storage is small | Cleanup policies keep only 2 tags per image. The model image holds only float32 factors and a small parquet file. |
+| Artifact Registry's free storage is small | Cleanup policies keep only 2 versions per image. The model image holds only float32 factors and a small CSV file. |
 | Cloud Run needs a billing account | Add a $1 budget alert. Set max instances to 1. |
 | Neon free compute | One user. Public pages are served from cache, so Neon only wakes on Owner actions, cache misses and refreshes. |
 | TMDB terms: attribution and caching | Approved TMDB logo (less prominent than the site's own) plus the notice *"This product uses the TMDB API but is not endorsed or certified by TMDB"* in the About section and footer. Use the v4 read token server-side only. TMDB data may not be cached for more than 6 months, so a refresh re-fetches any Film it touches whose `fetched_at` is older than 5 months, and a monthly GitHub Actions job re-fetches the rest. |

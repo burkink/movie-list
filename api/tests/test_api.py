@@ -11,8 +11,8 @@ def body(**overrides):
     return {"watched": WATCHED, "exclude_tmdb_ids": [], "seed": 1, **overrides}
 
 
-def test_healthz_reports_the_model_version(client):
-    response = client.get("/healthz")
+def test_health_reports_the_model_version(client):
+    response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"model_version": "ml-fixture-2026-12-21-abc1234"}
 
