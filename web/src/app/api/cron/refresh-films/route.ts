@@ -1,5 +1,5 @@
 // The daily job that keeps TMDB details under 6 months old (ticket 16). Vercel calls it on the
-// schedule in vercel.json, on production only, with CRON_SECRET as a bearer token.
+// schedule in vercel.json with CRON_SECRET as a bearer token. Schedules start switched off on previews.
 import { createHash, timingSafeEqual } from "node:crypto";
 
 import { revalidateTag } from "next/cache";

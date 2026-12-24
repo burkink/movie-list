@@ -34,7 +34,7 @@ export function OverdueFilmsNote() {
       </p>
       <p className="mt-1">
         {films.length > listed.length
-          ? "The daily update probably isn't running. Check Cron Jobs in the Vercel project's settings. The oldest: "
+          ? "The daily update probably isn't running. Check Schedules in the Vercel project. The oldest: "
           : "TMDB may have removed them, or the daily update isn't running: "}
         {listed.map((film, i) => (
           <span key={film.tmdbId}>
