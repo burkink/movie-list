@@ -1,0 +1,45 @@
+import { expect, test } from "@playwright/test";
+
+test("the Owner logs in, adds a film from search and refreshes the recommendations", async ({ page }) => {
+  await test.step("log in", async () => {
+    const login = await page.request.post("/api/auth/sign-in/email", {
+      data: { email: "owner@e2e.test", password: process.env.E2E_PASSWORD },
+    });
+    expect(login.status()).toBe(200);
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  });
+
+  const watched = page.locator("#watched");
+  await test.step("search TMDB and mark a film watched", async () => {
+    await expect(watched).toContainText("6 films so far");
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Search TMDB by title" }).fill("The Matrix");
+    await page.getByRole("option", { name: /^The Matrix\s*1999/ }).click();
+    const form = page.getByRole("dialog");
+    await form.getByLabel("Liked it").check();
+    await form.getByRole("button", { name: "Add to Watched" }).click();
+    await expect(page.getByText("Added The Matrix to Watched.")).toBeVisible();
+  });
+
+  await test.step("see it first in Watched", async () => {
+    await expect(watched).toContainText("7 films so far");
+    await expect(watched.getByRole("listitem").first().getByRole("link")).toHaveAttribute("href", "/film/603");
+  });
+
+  await test.step("refresh both rows", async () => {
+    const forYou = page.getByRole("region", { name: "For you" }).getByRole("link");
+    const newReleases = page.getByRole("region", { name: "New releases" }).getByRole("link");
+    await expect(page.getByText("No picks yet.")).toHaveCount(2);
+
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(newReleases).not.toHaveCount(0, { timeout: 40_000 });
+    await expect(forYou).toHaveCount(12, { timeout: 40_000 });
+    await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
+
+    const picks = await newReleases.count();
+    await page.reload(); // stored, not just shown
+    await expect(newReleases).toHaveCount(picks);
+    await expect(forYou).toHaveCount(12);
+  });
+});

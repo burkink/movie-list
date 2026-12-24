@@ -404,7 +404,7 @@ Names only; values live in each platform's secret store.
 | --- | --- |
 | Vercel (web) | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `OWNER_GITHUB_ID`, `TMDB_API_TOKEN` (v4 read token) or `TMDB_API_KEY` (v3 key), `REC_API_URL`, `REC_API_SECRET`, `CRON_SECRET` (Production only) |
 | Cloud Run (api) | `REC_API_SECRET` |
-| GitHub Actions | Variables (not secret): `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`. Secrets: `REC_API_SECRET`, plus `DATABASE_URL_E2E` and `TMDB_API_TOKEN` for the Playwright job |
+| GitHub Actions | Variables (not secret): `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `NEON_E2E_PROJECT_ID`. Secrets: `REC_API_SECRET`, plus `NEON_E2E_API_KEY` (limited to the separate, empty Neon project for tests) and `TMDB_API_KEY` for the Playwright job |
 | Local dev | `.env` files per app, ignored by git. `web/.env.example` and `api/.env.example` list the names. |
 
 The Streamlit-era secrets (`APP_PASSWORD`, `GITHUB_TOKEN`, `OMDB_API_KEY`) are retired at cutover. Revoke the GitHub token and the OMDB key once Streamlit is shut down.
@@ -433,7 +433,7 @@ The Streamlit-era secrets (`APP_PASSWORD`, `GITHUB_TOKEN`, `OMDB_API_KEY`) are r
 - **CI** (`ci.yml`, on PRs):
   - web: lint, typecheck, Vitest
   - python: `uv sync --locked`, `ruff check`, `ruff format --check`, pytest + coverage
-  - e2e: Playwright smoke against `next start`, using a throwaway Neon branch and a test-only credentials login enabled by `E2E_AUTH=1`, which is never set on Vercel
+  - e2e: Playwright smoke against `next start`, using a throwaway branch of a separate, empty Neon project and a test-only password login enabled by `E2E_AUTH=1`, which is never set on Vercel and is ignored there. TMDB is real; a small stand-in plays the recommendations API
 - **Vercel** builds a preview deploy for every PR, wired to a Neon dev branch.
 
 ## 12. Testing
