@@ -30,7 +30,7 @@ Edit `src/db/schema.ts`, run `pnpm db:generate`, commit the new file in `drizzle
 
 ## Login
 
-Only the Owner can log in: Better Auth with GitHub, refused for any GitHub id other than `OWNER_GITHUB_ID` (`src/lib/owner-gate.ts`). Mutating server actions call `requireOwner()` (`src/lib/require-owner.ts`).
+Only the Owner can log in: Better Auth with GitHub, refused for any GitHub id other than `OWNER_GITHUB_ID` (`src/lib/owner-gate.ts`). Mutating server actions and the Refresh endpoint (`src/app/api/refresh/[row]`) call `requireOwner()` (`src/lib/require-owner.ts`).
 
 - **Local**: a GitHub OAuth app with callback `http://localhost:3000/api/auth/callback/github`, and `BETTER_AUTH_URL=http://localhost:3000`.
 - **Production**: a second GitHub OAuth app with callback `<production URL>/api/auth/callback/github`.

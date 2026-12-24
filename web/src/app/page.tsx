@@ -4,15 +4,16 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { WatchedPreview } from "@/components/watched-preview";
 import { WatchlistSection } from "@/components/watchlist-section";
-import { getNewReleases } from "@/lib/recs";
+import { getRecRow } from "@/lib/recs";
 import { getRecentWatched, getWatchedCount } from "@/lib/watched";
 
 // Placeholder copy: the Owner writes the real Hero and About text.
 export default async function Home() {
-  const [watchedCount, recent, newReleases] = await Promise.all([
+  const [watchedCount, recent, forYou, newReleases] = await Promise.all([
     getWatchedCount(),
     getRecentWatched(),
-    getNewReleases(),
+    getRecRow("als"),
+    getRecRow("tmdb_new"),
   ]);
 
   return (
@@ -30,7 +31,7 @@ export default async function Home() {
         </section>
 
         <Section id="recommendations" number="01" title={<>Recommendations</>}>
-          <Recommendations newReleases={newReleases} />
+          <Recommendations forYou={forYou} newReleases={newReleases} />
         </Section>
 
         <WatchlistSection />

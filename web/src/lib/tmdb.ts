@@ -7,7 +7,11 @@ const TMDB = "https://api.themoviedb.org/3";
 const SEARCH_LIMIT = 8;
 
 export class TmdbError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** TMDB's HTTP status, when it answered. */
+    readonly status?: number,
+  ) {
     super(message);
     this.name = "TmdbError";
   }
@@ -31,7 +35,7 @@ async function tmdbGet<T>(path: string, params: Record<string, string>): Promise
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
   });
-  if (!res.ok) throw new TmdbError(`TMDB ${path.split("?")[0]} answered ${res.status}.`);
+  if (!res.ok) throw new TmdbError(`TMDB ${path.split("?")[0]} answered ${res.status}.`, res.status);
   return (await res.json()) as T;
 }
 
@@ -53,6 +57,16 @@ export async function fetchFilmRow(tmdbId: number): Promise<FilmRow> {
     language: "en-US",
   });
   return filmRow(details, new Date());
+}
+
+/** As fetchFilmRow, but null when TMDB doesn't have the film (any more). */
+export async function findFilmRow(tmdbId: number): Promise<FilmRow | null> {
+  try {
+    return await fetchFilmRow(tmdbId);
+  } catch (error) {
+    if (error instanceof TmdbError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 /** TMDB's recommendations for a film: the first page, about 20 films. */

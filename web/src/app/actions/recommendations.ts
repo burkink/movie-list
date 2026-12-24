@@ -1,14 +1,10 @@
 "use server";
 
-// The Owner's actions in 01 Recommendations: Refresh (ticket 11), and Save / Not now / Not
-// interested on a card with Undo, plus the Dismissed drawer (ticket 12). Each row refreshes on its
-// own: a row that fails keeps its previous Batch and says why, and the others still update.
-// Card actions change only private data (Watchlist, Dismissals), so no public cache changes: a
-// Refresh is the only thing that replaces a row (spec §5.3).
-import { updateTag } from "next/cache";
-
+// The Owner's actions on the cards of 01 Recommendations: Save / Not now / Not interested with Undo,
+// plus the Dismissed drawer (ticket 12). They change only private data (Watchlist, Dismissals), so
+// no public cache changes: a Refresh is the only thing that replaces a row (spec §5.3). Refresh
+// itself is a route handler, `/api/refresh/[row]`.
 import { db } from "@/db";
-import { filmTag, RECS_TAG } from "@/lib/cache-tags";
 import {
   dismiss,
   type DismissedFilm,
@@ -20,44 +16,12 @@ import {
   removeDismissal,
   restorePriorState,
 } from "@/lib/dismissals";
-import { RefreshError, refreshNewReleases } from "@/lib/new-releases-refresh";
 import { type ActionResult, asOwner, InputError, tmdbIdOf } from "@/lib/owner-action";
-import { fetchFilmRow, movieRecommendations, TmdbError } from "@/lib/tmdb";
 import { saveToWatchlist } from "@/lib/watched-mutations";
 
 export type CardAction = "save" | "snooze" | "never";
 const CARD_ACTIONS: readonly string[] = ["save", "snooze", "never"];
 const ALREADY_WATCHED = "You've already watched this film.";
-
-/** A row's result. On failure, `reason` completes "Couldn't refresh New releases: …". */
-export type RowOutcome = { ok: true; count: number } | { ok: false; reason: string };
-
-function failure(error: unknown): RowOutcome {
-  if (error instanceof RefreshError) return { ok: false, reason: error.message };
-  console.error("Refresh failed", error instanceof TmdbError ? error.message : error);
-  return { ok: false, reason: error instanceof TmdbError ? "TMDB didn't answer" : "something went wrong" };
-}
-
-/** Refresh every recommendation row. For now that is New releases; For you joins in ticket 15. */
-export async function refreshRecommendations(): Promise<ActionResult<{ newReleases: RowOutcome }>> {
-  return asOwner(async (ownerId) => {
-    let newReleases: RowOutcome;
-    try {
-      const { tmdbIds, fetched } = await refreshNewReleases(
-        db(),
-        ownerId,
-        { recommendations: movieRecommendations, filmRow: fetchFilmRow },
-        Math.random,
-      );
-      updateTag(RECS_TAG);
-      for (const id of fetched) updateTag(filmTag(id)); // their pages may have been cached as not found
-      newReleases = { ok: true, count: tmdbIds.length };
-    } catch (error) {
-      newReleases = failure(error);
-    }
-    return { newReleases };
-  });
-}
 
 /**
  * Save, Not now or Not interested on a Recommendation card. Returns the Film's state from before,

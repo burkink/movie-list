@@ -137,8 +137,8 @@ A real page with the poster, year, runtime, genres, director(s), top cast, TMDB 
 ### Refresh UX
 
 - Clicking **Refresh** puts both rows into a card-shaped loading state, and they refresh in parallel.
-- Each row updates as soon as it is ready.
-- If the For-you call fails or times out, that row keeps its previous **Batch** and shows a toast ("Couldn't refresh For you; showing the previous set"). New releases refreshes on its own regardless.
+- Each row updates as soon as it is ready. The page calls one owner-only route handler per row (`POST /api/refresh/for-you`, `POST /api/refresh/new-releases`) rather than server actions, because Next runs a browser's server actions one at a time: the second row, and any Save or Not now, would wait for the first.
+- If the For-you call fails or times out, that row keeps its previous **Batch** and shows a toast with the reason ("Couldn't refresh For you: the recommendation service took too long. Showing the previous set."). New releases refreshes on its own regardless.
 
 ## 5. Recommendation rules
 
@@ -157,7 +157,7 @@ A real page with the poster, year, runtime, genres, director(s), top cast, TMDB 
 6. **Output**: the items ordered by score, each with `tmdb_id` (from `links.csv`), `imdb_id` and `score`.
 7. **Next.js side**:
    - Enrich each returned `tmdb_id` with TMDB details, upserting into `films`.
-   - Store all 12 as a For-you Batch. Nothing is filtered out after scoring: a Film without a poster still shows, as a poster placeholder card (see §3, Rendering and caching).
+   - Store all 12 as a For-you Batch. Nothing is filtered out after scoring: a Film without a poster still shows, as a poster placeholder card (see §3, Rendering and caching). The one exception is a Film TMDB has deleted since: it has no title or page to show, so it is left out and the row is one shorter.
 
 ### 5.2 New-releases row (TMDB, in `web/`)
 
@@ -264,7 +264,7 @@ Rows are never deleted when a Film's status changes: a Watchlist film that gets 
 ### 6.2 Access rules (enforced in server code)
 
 - Login: Better Auth with the GitHub provider and the Drizzle adapter. Better Auth's `user.validateUserInfo` hook sees the raw GitHub profile before a user is created and on every sign-in, and rejects any GitHub account other than `OWNER_GITHUB_ID`, so no second user can exist. (`databaseHooks.user.create.before` was the first plan, but it never sees the GitHub id.) The Owner's GitHub id is also stored on the user row as `github_id`, which `requireOwner()` checks. Better Auth's `user`, `session`, `account` and `verification` tables live in Neon next to the app's tables (`web/src/db/auth-schema.ts`, written to match Better Auth's own table definitions).
-- Every mutating server action calls `requireOwner()`. It checks that the session belongs to the Owner's GitHub user ID, and throws otherwise.
+- Every mutating server action, and the Refresh route handler, calls `requireOwner()`. It checks that the session belongs to the Owner's GitHub user ID, and throws otherwise.
 - Preview deploys get a new URL each time, but a GitHub OAuth app allows one callback URL. Better Auth's OAuth proxy plugin sends preview logins through the production callback. Local development uses a second GitHub OAuth app with a `localhost` callback.
 - Public queries select only public columns. `comment`, Watchlist rows and Dismissals never appear in a Visitor's query.
 
@@ -341,7 +341,7 @@ sequenceDiagram
   participant D as Neon
   participant A as Cloud Run API
   participant T as TMDB
-  O->>W: Refresh
+  O->>W: Refresh (one request per row, in parallel)
   W->>W: requireOwner()
   W->>D: watched + liked, watchlist, dismissals, last 3 batches per source
   par For you
@@ -350,7 +350,7 @@ sequenceDiagram
     W->>T: details for new tmdb_ids
     W->>D: upsert films; insert batch (als) + 12 items
   and New releases
-    W->>T: movie/{seed}/recommendations ×5
+    W->>T: movie/{seed}/recommendations ×30
     W->>D: upsert films; insert batch (tmdb_new) + 12 items
   end
   W->>W: revalidateTag("recs")
