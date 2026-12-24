@@ -7,7 +7,7 @@ import * as schema from "@/db/schema";
 import { seededRandom } from "@/lib/new-releases";
 import { filmRow } from "@/lib/tmdb-map";
 
-import { type NewReleasesTmdb, RefreshError, refreshNewReleases, settleAll } from "./new-releases-refresh";
+import { type NewReleasesTmdb, refreshNewReleases } from "./new-releases-refresh";
 import {
   fetchExclusions,
   fetchLatestBatch,
@@ -16,6 +16,7 @@ import {
   pruneBatches,
   storeBatch,
 } from "./recs-mutations";
+import { RefreshError, settleAll } from "./row-refresh";
 
 const pg = new PGlite();
 const db = drizzle(pg, { schema });
@@ -56,7 +57,7 @@ function fakeTmdb(candidates: number[], failSeeds: number[] = []): NewReleasesTm
         vote_average: 5 + (id % 7),
       }));
     }),
-    filmRow: async (id: number) => {
+    film: async (id: number) => {
       detailCalls.push(id);
       return filmRow({ id, title: `New ${id}`, release_date: "2025-03-01", poster_path: `/p${id}.jpg` }, new Date());
     },

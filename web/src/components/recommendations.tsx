@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import {
   actOnRecommendation,
@@ -9,7 +10,6 @@ import {
   endDismissal,
   getActedOn,
   getDismissed,
-  refreshRecommendations,
   undoRecommendationAction,
 } from "@/app/actions/recommendations";
 import { Poster } from "@/components/film-card";
@@ -19,27 +19,53 @@ import { Thumb } from "@/components/search-palette";
 import { TimeAgo } from "@/components/time-ago";
 import type { DismissedFilm, PriorState } from "@/lib/dismissals";
 import type { RecCard, RecRow } from "@/lib/recs-mutations";
+import type { RowName, RowOutcome } from "@/lib/row-refresh";
 import { formatDay } from "@/lib/time-ago";
 
 const ROW_SIZE = 12;
 const CARD = "w-32 shrink-0 snap-start sm:w-36 lg:w-40";
 
+const ROW_NAMES: readonly RowName[] = ["for-you", "new-releases"];
+const TITLES: Record<RowName, string> = { "for-you": "For you", "new-releases": "New releases" };
+
+/** The page's row, or the one a Refresh just returned if that is newer. */
+function latest(row: RecRow | null, refreshed: RecRow | undefined): RecRow | null {
+  return refreshed && (!row || Date.parse(refreshed.createdAt) > Date.parse(row.createdAt)) ? refreshed : row;
+}
+
+async function requestRefresh(name: RowName): Promise<RowOutcome> {
+  try {
+    const res = await fetch(`/api/refresh/${name}`, { method: "POST" });
+    return (await res.json()) as RowOutcome;
+  } catch {
+    return { ok: false, reason: "the site didn't answer" };
+  }
+}
+
 const isNothing = (prior: PriorState) => !prior.watchlistSince && !prior.dismissal;
 
 /**
  * The rows of 01 Recommendations. Everyone sees the latest Batch of each row. The Owner also gets
- * Refresh, which shows card-shaped placeholders until the new rows arrive; Save / Not now / Not
- * interested on each card, with Undo; and the Dismissed drawer. Acting on a card hides it from
+ * Refresh, which updates the rows in parallel, each showing card-shaped placeholders until its own
+ * new Batch arrives or fails; Save / Not now / Not interested on each card, with Undo; and the
+ * Dismissed drawer. Acting on a card hides it from
  * the Owner's view only: a Refresh is the only thing that replaces a row (spec §5.3).
  */
-export function Recommendations({ newReleases }: { newReleases: RecRow | null }) {
+export function Recommendations(props: { forYou: RecRow | null; newReleases: RecRow | null }) {
+  const router = useRouter();
   const { isOwner, toast, notify } = useOwnerTools();
-  const [refreshing, startRefresh] = useTransition();
+  const [refreshing, setRefreshing] = useState<ReadonlySet<RowName>>(new Set());
+  const [refreshed, setRefreshed] = useState<Partial<Record<RowName, RecRow>>>({});
   const [hidden, setHidden] = useState<ReadonlySet<number>>(new Set());
   const [drawerOpen, setDrawerOpen] = useState(false);
   // A card brought back by Undo or the drawer: scrolled into view, or scroll snapping could keep
   // the row on its neighbour and leave it off-screen.
   const [reveal, setReveal] = useState<{ tmdbId: number } | null>(null);
+
+  const rows: Record<RowName, RecRow | null> = {
+    "for-you": latest(props.forYou, refreshed["for-you"]),
+    "new-releases": latest(props.newReleases, refreshed["new-releases"]),
+  };
 
   const hide = (id: number) => setHidden((prev) => new Set(prev).add(id));
   const unhide = (id: number) =>
@@ -50,7 +76,7 @@ export function Recommendations({ newReleases }: { newReleases: RecRow | null })
     });
 
   // After a reload, keep hiding the cards the Owner has already acted on.
-  const rowIds = newReleases?.items.map((f) => f.tmdbId).join(",") ?? "";
+  const rowIds = ROW_NAMES.flatMap((name) => rows[name]?.items.map((f) => f.tmdbId) ?? []).join(",");
   useEffect(() => {
     if (!isOwner || !rowIds) return;
     let live = true;
@@ -63,17 +89,22 @@ export function Recommendations({ newReleases }: { newReleases: RecRow | null })
   }, [isOwner, rowIds]);
 
   function refresh() {
-    startRefresh(async () => {
-      const res = await refreshRecommendations();
-      if (!res.ok) {
-        toast(res.error);
-        return;
-      }
-      const row = res.value.newReleases;
-      if (!row.ok) {
-        toast(`Couldn't refresh New releases: ${row.reason}.${newReleases ? " Showing the previous set." : ""}`);
-      }
-    });
+    setRefreshing(new Set(ROW_NAMES));
+    // One toast shows at a time, so a second failure repeats the first instead of hiding it.
+    const failures: string[] = [];
+    for (const name of ROW_NAMES) {
+      void requestRefresh(name).then((outcome) => {
+        if (outcome.ok) {
+          setRefreshed((prev) => ({ ...prev, [name]: outcome.row }));
+          router.refresh(); // drops pages the browser kept from before
+        } else {
+          const kept = rows[name] ? " Showing the previous set." : "";
+          failures.push(`Couldn't refresh ${TITLES[name]}: ${outcome.reason}.${kept}`);
+          toast(failures.join(" "));
+        }
+        setRefreshing((prev) => new Set([...prev].filter((n) => n !== name)));
+      });
+    }
   }
 
   async function undo(film: RecCard, action: CardAction, prior: PriorState) {
@@ -118,10 +149,10 @@ export function Recommendations({ newReleases }: { newReleases: RecRow | null })
           <button
             type="button"
             onClick={refresh}
-            disabled={refreshing}
+            disabled={refreshing.size > 0}
             className="rounded-full border border-rule px-4 py-2 text-sm text-foreground transition-colors hover:border-foreground disabled:opacity-50"
           >
-            {refreshing ? "Refreshing…" : "Refresh"}
+            {refreshing.size > 0 ? "Refreshing…" : "Refresh"}
           </button>
           <button
             type="button"
@@ -135,13 +166,29 @@ export function Recommendations({ newReleases }: { newReleases: RecRow | null })
       ) : null}
 
       <RecommendationRow
-        id="new-releases"
-        title="New releases"
-        about="From 2024 on, like films I liked recently, via TMDB."
-        row={newReleases}
+        id="for-you"
+        title={TITLES["for-you"]}
+        about="Films up to 2023, matched to my taste with MovieLens ratings."
+        row={rows["for-you"]}
         hidden={hidden}
         reveal={reveal}
-        loading={refreshing}
+        loading={refreshing.has("for-you")}
+        onAct={isOwner ? act : null}
+        empty={
+          isOwner
+            ? "No picks yet. Refresh to get 12 films matched to the ones you've watched."
+            : "New picks are on their way."
+        }
+      />
+
+      <RecommendationRow
+        id="new-releases"
+        title={TITLES["new-releases"]}
+        about="From 2024 on, like films I liked recently, via TMDB."
+        row={rows["new-releases"]}
+        hidden={hidden}
+        reveal={reveal}
+        loading={refreshing.has("new-releases")}
         onAct={isOwner ? act : null}
         empty={
           isOwner

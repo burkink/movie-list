@@ -1,4 +1,4 @@
-// Database reads and writes for the recommendation rows (ticket 11). Takes the database as an
+// Database reads and writes for the recommendation rows (tickets 11 and 15). Takes the database as an
 // argument so tests run against PGlite.
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -33,8 +33,25 @@ export async function fetchSeeds(database: AnyPgDatabase, ownerId: string, limit
 }
 
 /**
+ * Every Watched film the For-you row can learn from: its IMDb ID and whether the Owner Liked it. An
+ * unset verdict counts as not Liked. Films without a usable IMDb ID can't be matched to MovieLens.
+ */
+export async function fetchWatchedVerdicts(
+  database: AnyPgDatabase,
+  ownerId: string,
+): Promise<{ imdbId: string; liked: boolean }[]> {
+  const rows = await database
+    .select({ imdbId: films.imdbId, liked: userFilms.liked })
+    .from(userFilms)
+    .innerJoin(films, eq(films.tmdbId, userFilms.tmdbId))
+    .where(and(eq(userFilms.userId, ownerId), eq(userFilms.status, "watched"), sql`${films.imdbId} ~ '^tt[0-9]{1,10}$'`))
+    .orderBy(films.imdbId);
+  return rows.map((r) => ({ imdbId: r.imdbId!, liked: r.liked === true }));
+}
+
+/**
  * What a row must leave out: every Watched film, the Watchlist, active Snoozes and Not interested
- * (`excluded`), and, kept apart because the row may still fall back on them, the Films in the
+ * (`excluded`), and, kept apart because New releases may still fall back on them, the Films in the
  * last `recentBatches` Batches of this source (`recentlyShown`).
  */
 export async function fetchExclusions(

@@ -4,14 +4,14 @@
 
 **Blocked by:** 13: Recommendation scoring service (local)
 
-**Status:** in progress; the API is live on Cloud Run, a deploy that passes its own smoke check is still to do
+**Status:** resolved
 
 **Owner setup (manual):** create the Google Cloud project with a billing account, a $1 budget alert and the Artifact Registry repository in `us-east1`. Set up Workload Identity Federation for this GitHub repo with a deploy service account. Add the GitHub secrets and variables listed in spec §10. Choose the `REC_API_SECRET` value.
 
 - [x] The training workflow is triggered manually only. It caches the ml-32m download, trains with today's hyperparameters, and builds a model image containing only the exported files, tagged with dataset, date and commit.
 - [x] Training reads only the MovieLens files: no TMDB content is used to train, validate or tune the model (spec §15, ticket 10).
 - [x] The API image builds on a slim Python base, takes its model files from the current model image, and installs only the scoring dependencies.
-- [ ] The deploy workflow runs on API changes to `main` and after training. It sets min instances 0, max 1, 1 GiB memory and the secret as an environment variable, then smoke-checks `/health`.
+- [x] The deploy workflow runs on API changes to `main` and after training. It sets min instances 0, max 1, 1 GiB memory and the secret as an environment variable, then smoke-checks `/health`.
 - [x] GitHub authenticates to Google Cloud through Workload Identity Federation; no JSON key exists anywhere.
 - [x] Artifact Registry cleanup policies keep the latest 2 tags per image, and total storage stays under the 0.5 GB free tier.
 - [x] Cold start to the first successful `/v1/recommendations` response is measured and recorded in this ticket's comments.
@@ -49,3 +49,5 @@
 - Neither service account has a user-managed key.
 - The API image is 89.5 MB and the model image 21.0 MB, so two versions of each stay around 220 MB of the 500 MB free.
 - The workflow's smoke check failed, though the deploy was good: Google itself answered the recommendations request with a 401 ("the access token could not be verified") about 4 s after the service was first made public. The same request worked a minute later. The smoke check now retries that request as well.
+
+**Merged (2026-12-24)** in PRs #88 (715cbac), #89 (f680e3a) and #90 (e16ce2e). Merging #90 [redeployed the API](https://github.com/burkink/movie-list/actions/runs/51664346868) with the latest model, and every step passed, including the smoke check.
