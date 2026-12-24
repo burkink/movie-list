@@ -8,8 +8,10 @@ import { updateTag } from "next/cache";
 
 import { db } from "@/db";
 import { filmTag, STATS_TAG, WATCHED_TAG } from "@/lib/cache-tags";
+import { fetchOverdueFilms } from "@/lib/film-freshness";
 import { type ActionResult, asOwner, InputError, tmdbIdOf } from "@/lib/owner-action";
-import { fetchFilmRow, searchMovies } from "@/lib/tmdb";
+import { storeDetails } from "@/lib/row-refresh";
+import { findFilmRow, searchMovies } from "@/lib/tmdb";
 import type { SearchHit } from "@/lib/tmdb-map";
 import { latestWatchDate, validateWatchedInput } from "@/lib/watched-input";
 import {
@@ -22,7 +24,6 @@ import {
   removeWatched,
   saveToWatchlist,
   updateWatched,
-  upsertFilm,
   type WatchedEntry,
   type WatchlistCard,
 } from "@/lib/watched-mutations";
@@ -42,6 +43,12 @@ function refresh(tmdbId: number) {
   updateTag(WATCHED_TAG);
   updateTag(STATS_TAG);
   updateTag(filmTag(tmdbId));
+}
+
+/** Make sure the Film is stored with details under 5 months old, calling TMDB only if it isn't. */
+async function ensureFilm(tmdbId: number) {
+  const { shown } = await storeDetails(db(), [{ tmdbId }], findFilmRow);
+  if (shown.length === 0) throw new InputError("TMDB doesn't have that film any more.");
 }
 
 /** TMDB search, with the Owner's status for each hit. */
@@ -78,7 +85,7 @@ export async function addWatchedFilm(tmdbId: unknown, raw: unknown): Promise<Act
     const input = inputOf(raw);
     const database = db();
     if (await fetchWatchedEntry(database, ownerId, id)) return "exists";
-    await upsertFilm(database, await fetchFilmRow(id));
+    await ensureFilm(id);
     const outcome = await addWatched(database, ownerId, id, input);
     if (outcome === "added") refresh(id);
     return outcome;
@@ -120,7 +127,7 @@ export async function saveFilm(tmdbId: unknown): Promise<ActionResult<"saved" | 
     const status = (await fetchStatuses(database, ownerId, [id])).get(id);
     if (status?.status === "watched") throw new InputError("You've already watched this film.");
     if (status?.status === "watchlist") return "already-saved";
-    await upsertFilm(database, await fetchFilmRow(id));
+    await ensureFilm(id);
     updateTag(filmTag(id)); // its film page may have been cached before the details were stored
     const outcome = await saveToWatchlist(database, ownerId, id);
     if (outcome === "watched") throw new InputError("You've already watched this film.");
@@ -136,4 +143,9 @@ export async function unsaveFilm(tmdbId: unknown): Promise<ActionResult<null>> {
     }
     return null;
   });
+}
+
+/** Films whose TMDB details the daily job should have refreshed by now (ticket 16). */
+export async function getOverdueFilms(): Promise<ActionResult<{ tmdbId: number; title: string }[]>> {
+  return asOwner(() => fetchOverdueFilms(db()));
 }

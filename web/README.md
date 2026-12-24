@@ -28,6 +28,10 @@ pnpm dev
 
 Edit `src/db/schema.ts`, run `pnpm db:generate`, commit the new file in `drizzle/`, then `pnpm db:migrate` against the dev branch. Never edit a migration that has already been applied to production.
 
+## Keeping TMDB details fresh
+
+TMDB's terms allow its data to be stored for 6 months. Vercel calls `/api/cron/refresh-films` once a day (`vercel.json`, production only), and it fetches details older than 5 months again. It needs `CRON_SECRET` in the Vercel project's Production variables; without it every call gets a 401. If Films stay out of date for two weeks, the Owner sees a note above the recommendations. To run it by hand: Vercel project → Settings → Cron Jobs → Run.
+
 ## Login
 
 Only the Owner can log in: Better Auth with GitHub, refused for any GitHub id other than `OWNER_GITHUB_ID` (`src/lib/owner-gate.ts`). Mutating server actions and the Refresh endpoint (`src/app/api/refresh/[row]`) call `requireOwner()` (`src/lib/require-owner.ts`).

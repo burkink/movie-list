@@ -1,3 +1,4 @@
+import { OverdueFilmsNote } from "@/components/overdue-films-note";
 import { Recommendations } from "@/components/recommendations";
 import { Section } from "@/components/section";
 import { SiteFooter } from "@/components/site-footer";
@@ -31,6 +32,7 @@ export default async function Home() {
         </section>
 
         <Section id="recommendations" number="01" title={<>Recommendations</>}>
+          <OverdueFilmsNote />
           <Recommendations forYou={forYou} newReleases={newReleases} />
         </Section>
 
