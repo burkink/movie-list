@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Switch Python tooling to uv and ruff
 
-**Status:** in review
+**Status:** resolved
 
 - [x] Training code (MovieLens loading, ALS fit) moves from the legacy scripts into the `ml` package, and its existing tests come along. Training no longer forces a retrain on every run.
 - [x] Training exports item factors, the MovieLens ↔ IMDb ↔ TMDB ID map and model metadata (version, hyperparameters, data cutoff) as plain files.
@@ -31,3 +31,5 @@
 - The secret is checked before the body, so an unauthenticated request always gets 401. Body limits: `n` 1–50, `pool_size` 1–1000 and at least `n`, `temperature` above 0, `seed` not negative, `watched` not empty, no unknown fields. Fewer than `n` candidates left returns what is left.
 
 **Checked:** ruff check and format, 53 ml and api tests, and the 37 legacy tests. A real run on ml-32m took about 2 minutes and 2 GB of memory and exported 84,432 items (`ml-32m-2026-12-21-f4727a7`, data cutoff 2023-10-13); a second run skipped training in under a second. The local API, sent the dev DB's 695 Watched films (219 Liked) and 695 exclusions: 666 matched, 12 Films with no duplicates or excluded IDs, 74 ms per request, about 150 MB of memory. Three seeds gave three different sets. 401 without the secret, 422 for a bad body and for no match.
+
+**Merged (2026-12-21)** in PR #87 (0e0fbdd). CI ran the 53 ml and api tests (coverage 97%). The site itself didn't change; the production deploy succeeded.

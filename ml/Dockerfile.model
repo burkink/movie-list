@@ -1,0 +1,5 @@
+# The trained model as a data-only image (ADR 0004). Build it with the export directory as the context:
+#
+#   docker build -f ml/Dockerfile.model -t model models/ml-32m
+FROM scratch
+COPY item_factors.npy items.csv meta.json /

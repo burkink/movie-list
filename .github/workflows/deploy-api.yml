@@ -1,0 +1,139 @@
+name: Deploy API
+
+# Builds the recommendations API around a model image and deploys it to Cloud Run.
+# Runs when the API changes on main (with the latest model), after Train model, or by hand.
+on:
+  push:
+    branches: [main]
+    paths:
+    - "api/**"
+    - "ml/pyproject.toml"
+    - "ml/src/movie_recs/scoring.py"
+    - "uv.lock"
+    - ".github/workflows/deploy-api.yml"
+  workflow_call:
+    inputs:
+      model_version:
+        description: Model image tag
+        type: string
+        required: true
+    secrets:
+      REC_API_SECRET:
+        required: true
+  workflow_dispatch:
+    inputs:
+      model_version:
+        description: Model image tag
+        type: string
+        default: latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api
+
+# Naming bash turns on pipefail, so a failure inside a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  REGION: us-east1
+  SERVICE: movie-list-api
+  REGISTRY: us-east1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/movie-list
+
+jobs:
+  deploy:
+    name: Build, deploy and check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Skipped until scripts/setup_gcp.sh has set the repository variables.
+    if: vars.GCP_PROJECT_ID != ''
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Sign in to Google Cloud
+      uses: google-github-actions/auth@v3
+      with:
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+    - uses: google-github-actions/setup-gcloud@v3
+
+    - name: Pull the model image
+      id: model
+      env:
+        MODEL_VERSION: ${{ inputs.model_version || 'latest' }}
+      run: |
+        gcloud auth configure-docker us-east1-docker.pkg.dev --quiet
+        image="$REGISTRY/model:$MODEL_VERSION"
+        if docker pull "$image" 2>&1 | tee pull.log; then
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+        elif [ "$GITHUB_EVENT_NAME" = push ] && grep -qiE 'not found|manifest unknown' pull.log; then
+          echo "::notice::No model image yet, so there is nothing to deploy. Run the Train model workflow."
+        else
+          exit 1
+        fi
+
+    - name: Build the API image
+      id: build
+      if: steps.model.outputs.image != ''
+      env:
+        MODEL_IMAGE: ${{ steps.model.outputs.image }}
+        # An attestation would count as an extra version against the registry's keep-2 cleanup policy.
+        BUILDX_NO_DEFAULT_ATTESTATIONS: 1
+      run: |
+        image="$REGISTRY/api:${GITHUB_SHA::7}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+        docker build -f api/Dockerfile --build-arg MODEL_IMAGE="$MODEL_IMAGE" -t "$image" .
+        version=$(docker run --rm "$image" cat /model/meta.json | jq -r .version)
+        docker push "$image"
+        echo "image=$image" >> "$GITHUB_OUTPUT"
+        echo "model_version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Deploy to Cloud Run
+      id: deploy
+      if: steps.build.outputs.image != ''
+      env:
+        IMAGE: ${{ steps.build.outputs.image }}
+        PROJECT: ${{ vars.GCP_PROJECT_ID }}
+        REC_API_SECRET: ${{ secrets.REC_API_SECRET }}
+      run: |
+        if [ -z "$REC_API_SECRET" ]; then
+          echo "::error::The REC_API_SECRET secret is not set."
+          exit 1
+        fi
+        # Anyone can reach the URL; the API itself checks the secret.
+        gcloud run deploy "$SERVICE" \
+          --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
+          --service-account "$SERVICE@$PROJECT.iam.gserviceaccount.com" \
+          --min-instances 0 --max-instances 1 --cpu 1 --memory 1Gi \
+          --set-env-vars "REC_API_SECRET=$REC_API_SECRET" \
+          --allow-unauthenticated --quiet
+        url=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
+        echo "url=$url" >> "$GITHUB_OUTPUT"
+
+    - name: Smoke check
+      if: steps.deploy.outputs.url != ''
+      env:
+        URL: ${{ steps.deploy.outputs.url }}
+        EXPECTED: ${{ steps.build.outputs.model_version }}
+        REC_API_SECRET: ${{ secrets.REC_API_SECRET }}
+      run: |
+        actual=$(curl -fsS --retry 5 --retry-all-errors --max-time 60 "$URL/health" | jq -r .model_version)
+        if [ "$actual" != "$EXPECTED" ]; then
+          echo "::error::$URL/health reports model $actual, expected $EXPECTED."
+          exit 1
+        fi
+        items=$(curl -fsS --max-time 60 "$URL/v1/recommendations" \
+          -H "Authorization: Bearer $REC_API_SECRET" -H 'Content-Type: application/json' \
+          -d '{"watched": [{"imdb_id": "tt0111161", "liked": true}]}' | jq '.items | length')
+        if [ "$items" != 12 ]; then
+          echo "::error::/v1/recommendations returned $items items, expected 12."
+          exit 1
+        fi
+        echo "Deployed $URL with model $actual." | tee -a "$GITHUB_STEP_SUMMARY"
