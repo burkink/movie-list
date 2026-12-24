@@ -30,7 +30,7 @@ Edit `src/db/schema.ts`, run `pnpm db:generate`, commit the new file in `drizzle
 
 ## Keeping TMDB details fresh
 
-TMDB's terms allow its data to be stored for 6 months. Vercel calls `/api/cron/refresh-films` once a day (`vercel.json`, production only), and it fetches details older than 5 months again. It needs `CRON_SECRET` in the Vercel project's Production variables; without it every call gets a 401. If Films stay out of date for two weeks, the Owner sees a note above the recommendations. To run it by hand: Vercel project → Settings → Cron Jobs → Run.
+TMDB's terms allow its data to be stored for 6 months. Vercel calls `/api/cron/refresh-films` once a day (`schedules` in `vercel.json`; schedules start switched off on previews), and it fetches details older than 5 months again. It needs `CRON_SECRET` in the Vercel project's Production variables; without it every call gets a 401. If Films stay out of date for two weeks, the Owner sees a note above the recommendations. To run it by hand or see past runs: Vercel project → Schedules → `refresh-films` → Run Schedule. Keep that name: renaming it starts a new history.
 
 ## Login
 

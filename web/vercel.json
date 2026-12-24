@@ -1,4 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [{ "path": "/api/cron/refresh-films", "schedule": "17 5 * * *" }]
+  "schedules": {
+    "refresh-films": {
+      "schedule": "17 5 * * *",
+      "path": "/api/cron/refresh-films",
+      "requestMethod": "GET"
+    }
+  }
 }
