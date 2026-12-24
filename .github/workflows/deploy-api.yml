@@ -129,7 +129,8 @@ jobs:
           echo "::error::$URL/health reports model $actual, expected $EXPECTED."
           exit 1
         fi
-        items=$(curl -fsS --max-time 60 "$URL/v1/recommendations" \
+        # Right after the first deploy, Google can refuse this with a 401 of its own while it applies the public access.
+        items=$(curl -fsS --retry 5 --retry-all-errors --max-time 60 "$URL/v1/recommendations" \
           -H "Authorization: Bearer $REC_API_SECRET" -H 'Content-Type: application/json' \
           -d '{"watched": [{"imdb_id": "tt0111161", "liked": true}]}' | jq '.items | length')
         if [ "$items" != 12 ]; then
