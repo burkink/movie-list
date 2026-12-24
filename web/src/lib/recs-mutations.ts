@@ -1,9 +1,10 @@
 // Database reads and writes for the recommendation rows (tickets 11 and 15). Takes the database as an
 // argument so tests run against PGlite.
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, not, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import { dismissals, films, recBatches, recItems, userFilms } from "@/db/schema";
+import { isStale } from "@/lib/film-freshness";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- works with any Postgres driver
 type AnyPgDatabase = PgDatabase<PgQueryResultHKT, any, any>;
@@ -98,7 +99,7 @@ export async function filmsNeedingDetails(database: AnyPgDatabase, tmdbIds: numb
   const fresh = await database
     .select({ tmdbId: films.tmdbId })
     .from(films)
-    .where(and(inArray(films.tmdbId, tmdbIds), sql`${films.fetchedAt} > now() - interval '5 months'`));
+    .where(and(inArray(films.tmdbId, tmdbIds), not(isStale)));
   const have = new Set(fresh.map((r) => r.tmdbId));
   return tmdbIds.filter((id) => !have.has(id));
 }

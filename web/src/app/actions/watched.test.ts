@@ -12,7 +12,7 @@ const testDb = drizzle(pg, { schema });
 
 const requireOwner = vi.fn();
 const updateTag = vi.fn();
-const fetchFilmRow = vi.fn();
+const findFilmRow = vi.fn();
 const searchMovies = vi.fn();
 
 class NotOwnerError extends Error {
@@ -24,7 +24,7 @@ class NotOwnerError extends Error {
 vi.mock("next/cache", () => ({ updateTag }));
 vi.mock("@/db", () => ({ db: () => testDb }));
 vi.mock("@/lib/require-owner", () => ({ requireOwner, NotOwnerError }));
-vi.mock("@/lib/tmdb", () => ({ fetchFilmRow, searchMovies, TmdbError: class TmdbError extends Error {} }));
+vi.mock("@/lib/tmdb", () => ({ findFilmRow, searchMovies, TmdbError: class TmdbError extends Error {} }));
 
 const actions = await import("./watched");
 
@@ -49,7 +49,7 @@ beforeEach(() => {
   vi.stubEnv("OWNER_GITHUB_ID", OWNER);
   requireOwner.mockReset().mockResolvedValue({ user: { githubId: OWNER } });
   updateTag.mockReset();
-  fetchFilmRow.mockReset().mockImplementation(async (id: number) => details(id, `Film ${id}`));
+  findFilmRow.mockReset().mockImplementation(async (id: number) => details(id, `Film ${id}`));
   searchMovies.mockReset();
 });
 
@@ -66,9 +66,10 @@ describe("Owner only", () => {
     expect(await actions.getWatchlist()).toEqual(refused);
     expect(await actions.saveFilm(10)).toEqual(refused);
     expect(await actions.unsaveFilm(10)).toEqual(refused);
+    expect(await actions.getOverdueFilms()).toEqual(refused);
 
     expect(searchMovies).not.toHaveBeenCalled();
-    expect(fetchFilmRow).not.toHaveBeenCalled();
+    expect(findFilmRow).not.toHaveBeenCalled();
     expect(updateTag).not.toHaveBeenCalled();
     expect(await count("select count(*) n from user_films")).toBe(0);
   });
@@ -77,7 +78,7 @@ describe("Owner only", () => {
 describe("addWatchedFilm", () => {
   it("upserts the TMDB details, creates the Watched film and updates the caches", async () => {
     expect(await actions.addWatchedFilm(10, entry)).toEqual({ ok: true, value: "added" });
-    expect(fetchFilmRow).toHaveBeenCalledWith(10);
+    expect(findFilmRow).toHaveBeenCalledWith(10);
     expect(await count("select count(*) n from films where tmdb_id = 10 and genres = '{Drama}'")).toBe(1);
     expect(await count("select count(*) n from user_films where tmdb_id = 10 and status = 'watched' and liked")).toBe(1);
     expect(updateTag.mock.calls.flat()).toEqual(["watched", "stats", "film-10"]);
@@ -89,22 +90,40 @@ describe("addWatchedFilm", () => {
       ok: true,
       value: "exists",
     });
-    expect(fetchFilmRow).not.toHaveBeenCalled();
+    expect(findFilmRow).not.toHaveBeenCalled();
     expect(updateTag).not.toHaveBeenCalled();
     expect(await count("select count(*) n from user_films where tmdb_id = 10 and liked")).toBe(1);
   });
 
-  it("refreshes stale details of a known Film when it is added", async () => {
-    await pg.query("insert into films (tmdb_id, title) values (11, 'Old title')");
+  it("refreshes a known Film's details when they are over 5 months old", async () => {
+    await pg.query("insert into films (tmdb_id, title, fetched_at) values (11, 'Old title', now() - interval '5 months 1 day')");
     await actions.addWatchedFilm(11, entry);
     expect(await count("select count(*) n from films where tmdb_id = 11 and title = 'Film 11'")).toBe(1);
+  });
+
+  it("adds a known Film with fresh details without calling TMDB", async () => {
+    await pg.query("insert into films (tmdb_id, title, fetched_at) values (13, 'Fresh', now() - interval '4 months')");
+    await pg.query("insert into films (tmdb_id, title, fetched_at) values (14, 'Fresh too', now() - interval '4 months')");
+    expect(await actions.addWatchedFilm(13, entry)).toEqual({ ok: true, value: "added" });
+    expect(await actions.saveFilm(14)).toEqual({ ok: true, value: "saved" });
+    expect(findFilmRow).not.toHaveBeenCalled();
+    expect(await count("select count(*) n from films where title in ('Fresh', 'Fresh too')")).toBe(2);
+    await pg.query("delete from user_films where tmdb_id in (13, 14)");
+  });
+
+  it("says so when TMDB has deleted the film, and adds nothing", async () => {
+    findFilmRow.mockResolvedValue(null);
+    const gone = { ok: false, error: "TMDB doesn't have that film any more." };
+    expect(await actions.addWatchedFilm(15, entry)).toEqual(gone);
+    expect(await actions.saveFilm(15)).toEqual(gone);
+    expect(await count("select count(*) n from user_films where tmdb_id = 15")).toBe(0);
   });
 
   it("rejects bad input without calling TMDB", async () => {
     expect(await actions.addWatchedFilm(-1, entry)).toMatchObject({ ok: false });
     expect(await actions.addWatchedFilm(12, { liked: "yes" })).toMatchObject({ ok: false });
     expect(await actions.addWatchedFilm(12, { liked: true, watchedOn: "2999-01-01" })).toMatchObject({ ok: false });
-    expect(fetchFilmRow).not.toHaveBeenCalled();
+    expect(findFilmRow).not.toHaveBeenCalled();
   });
 });
 
@@ -143,11 +162,11 @@ describe("edit, remove and search", () => {
 describe("Watchlist", () => {
   it("saves a film with its TMDB details, once", async () => {
     expect(await actions.saveFilm(30)).toEqual({ ok: true, value: "saved" });
-    expect(fetchFilmRow).toHaveBeenCalledWith(30);
+    expect(findFilmRow).toHaveBeenCalledWith(30);
     expect(updateTag.mock.calls.flat()).toEqual(["film-30"]);
-    fetchFilmRow.mockClear();
+    findFilmRow.mockClear();
     expect(await actions.saveFilm(30)).toEqual({ ok: true, value: "already-saved" });
-    expect(fetchFilmRow).not.toHaveBeenCalled();
+    expect(findFilmRow).not.toHaveBeenCalled();
     expect(await count("select count(*) n from user_films where tmdb_id = 30 and status = 'watchlist'")).toBe(1);
     expect(await actions.getWatchlist()).toEqual({
       ok: true,
@@ -157,7 +176,7 @@ describe("Watchlist", () => {
 
   it("refuses to save a film that is already watched, without calling TMDB", async () => {
     expect(await actions.saveFilm(10)).toEqual({ ok: false, error: "You've already watched this film." });
-    expect(fetchFilmRow).not.toHaveBeenCalled();
+    expect(findFilmRow).not.toHaveBeenCalled();
     expect(await count("select count(*) n from user_films where tmdb_id = 10 and status = 'watched'")).toBe(1);
   });
 
