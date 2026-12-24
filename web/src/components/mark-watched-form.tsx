@@ -6,15 +6,18 @@ import { WatchedForm } from "@/components/watched-form";
 import { localToday } from "@/lib/watched-input";
 
 /**
- * "Mark watched" for a search result or a Watchlist film: Liked, date (today by default) and
- * comment. A saved film turns into a Watched film in place.
+ * "Mark watched" for a search result, a Watchlist film or a Recommendation: Liked, date and comment.
+ * A saved film turns into a Watched film in place.
  */
 export function MarkWatchedForm({
   film,
+  seenBefore = false,
   onCancel,
   onDone,
 }: {
   film: PickedFilm;
+  /** Probably seen some time ago: start with no date instead of today's. */
+  seenBefore?: boolean;
   onCancel: () => void;
   /** "exists" when the film was already watched: nothing changed, open Edit instead. */
   onDone: (outcome: "added" | "exists") => void;
@@ -32,7 +35,7 @@ export function MarkWatchedForm({
         </div>
       </div>
       <WatchedForm
-        initial={{ liked: false, watchedOn: localToday(), comment: null }}
+        initial={{ liked: false, watchedOn: seenBefore ? null : localToday(), comment: null }}
         submitLabel="Add to Watched"
         onCancel={onCancel}
         onSubmit={async (value) => {

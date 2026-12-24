@@ -14,7 +14,7 @@ import {
 } from "@/app/actions/recommendations";
 import { Poster } from "@/components/film-card";
 import { OwnerDialog } from "@/components/owner-dialog";
-import { useOwnerTools } from "@/components/owner-tools";
+import { useOwnerTools, useWatchedChanges } from "@/components/owner-tools";
 import { Thumb } from "@/components/search-palette";
 import { TimeAgo } from "@/components/time-ago";
 import type { DismissedFilm, PriorState } from "@/lib/dismissals";
@@ -47,13 +47,13 @@ const isNothing = (prior: PriorState) => !prior.watchlistSince && !prior.dismiss
 /**
  * The rows of 01 Recommendations. Everyone sees the latest Batch of each row. The Owner also gets
  * Refresh, which updates the rows in parallel, each showing card-shaped placeholders until its own
- * new Batch arrives or fails; Save / Not now / Not interested on each card, with Undo; and the
- * Dismissed drawer. Acting on a card hides it from
- * the Owner's view only: a Refresh is the only thing that replaces a row (spec §5.3).
+ * new Batch arrives or fails; Save / Not now / Not interested on each card, with Undo; Watched, which
+ * opens the Mark watched form; and the Dismissed drawer. Acting on a card hides it from the Owner's
+ * view only: a Refresh is the only thing that replaces a row (spec §5.3).
  */
 export function Recommendations(props: { forYou: RecRow | null; newReleases: RecRow | null }) {
   const router = useRouter();
-  const { isOwner, toast, notify } = useOwnerTools();
+  const { isOwner, toast, notify, openMarkWatched } = useOwnerTools();
   const [refreshing, setRefreshing] = useState<ReadonlySet<RowName>>(new Set());
   const [refreshed, setRefreshed] = useState<Partial<Record<RowName, RecRow>>>({});
   const [hidden, setHidden] = useState<ReadonlySet<number>>(new Set());
@@ -74,6 +74,13 @@ export function Recommendations(props: { forYou: RecRow | null; newReleases: Rec
       next.delete(id);
       return next;
     });
+
+  // Marking a film watched, here or anywhere else on the page, takes its card out of the rows;
+  // removing it from Watched brings the card back.
+  useWatchedChanges((change) => {
+    if (change.type === "added") hide(change.tmdbId);
+    else if (change.type === "removed") unhide(change.tmdbId);
+  });
 
   // After a reload, keep hiding the cards the Owner has already acted on.
   const rowIds = ROW_NAMES.flatMap((name) => rows[name]?.items.map((f) => f.tmdbId) ?? []).join(",");
@@ -121,6 +128,9 @@ export function Recommendations(props: { forYou: RecRow | null; newReleases: Rec
     else if (action !== "save" && prior.watchlistSince) notify({ type: "saved", film }, "Undone.");
     else toast("Undone.");
   }
+
+  // Most recommended films the Owner has seen were seen long ago, so the form starts with no date.
+  const markWatched = (film: RecCard) => openMarkWatched(film, { seenBefore: true });
 
   async function act(film: RecCard, action: CardAction) {
     hide(film.tmdbId); // the card leaves the row at once
@@ -174,6 +184,7 @@ export function Recommendations(props: { forYou: RecRow | null; newReleases: Rec
         reveal={reveal}
         loading={refreshing.has("for-you")}
         onAct={isOwner ? act : null}
+        onWatched={markWatched}
         empty={
           isOwner
             ? "No picks yet. Refresh to get 12 films matched to the ones you've watched."
@@ -190,6 +201,7 @@ export function Recommendations(props: { forYou: RecRow | null; newReleases: Rec
         reveal={reveal}
         loading={refreshing.has("new-releases")}
         onAct={isOwner ? act : null}
+        onWatched={markWatched}
         empty={
           isOwner
             ? "No picks yet. Refresh to get 12 films from 2024 on, picked from films you liked."
@@ -219,6 +231,7 @@ function RecommendationRow({
   reveal,
   loading,
   onAct,
+  onWatched,
   empty,
 }: {
   id: string;
@@ -230,6 +243,8 @@ function RecommendationRow({
   loading: boolean;
   /** The Owner's card actions; null for Visitors. */
   onAct: ((film: RecCard, action: CardAction) => void) | null;
+  /** Opens the Mark watched form; offered with the card actions. */
+  onWatched: (film: RecCard) => void;
   empty: string;
 }) {
   const shown = row?.items.filter((film) => !hidden.has(film.tmdbId)) ?? [];
@@ -268,7 +283,7 @@ function RecommendationRow({
         <ul className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-1 px-1 pb-3">
           {shown.map((film) => (
             <li key={film.tmdbId} id={`${id}-${film.tmdbId}`} className={CARD}>
-              <RecommendationCard film={film} onAct={onAct} />
+              <RecommendationCard film={film} onAct={onAct} onWatched={onWatched} />
             </li>
           ))}
         </ul>
@@ -284,9 +299,11 @@ function RecommendationRow({
 function RecommendationCard({
   film,
   onAct,
+  onWatched,
 }: {
   film: RecCard;
   onAct: ((film: RecCard, action: CardAction) => void) | null;
+  onWatched: (film: RecCard) => void;
 }) {
   return (
     <>
@@ -307,6 +324,9 @@ function RecommendationCard({
         <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
           <CardButton label={`Save ${film.title} to the Watchlist`} onClick={() => onAct(film, "save")} strong>
             Save
+          </CardButton>
+          <CardButton label={`Mark ${film.title} watched`} onClick={() => onWatched(film)} strong>
+            Watched
           </CardButton>
           <CardButton label={`Not now: snooze ${film.title} for 90 days`} onClick={() => onAct(film, "snooze")}>
             Not now
