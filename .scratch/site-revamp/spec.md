@@ -91,7 +91,7 @@ flowchart LR
 ### Rendering and caching
 
 - The public page (`/`) and the film pages (`/film/[tmdbId]`) are rendered on the server and cached. Every mutating server action calls `revalidateTag`/`revalidatePath`, so Visitors always get cached HTML and never wait for Neon to wake.
-- Owner-only UI (the Watchlist section, the Save / Not now / Not interested / Edit buttons, ⌘K search) is a client component. It renders only when the session belongs to the Owner and loads its data through server actions. This keeps the public HTML cacheable and identical for every Visitor.
+- Owner-only UI (the Watchlist section, the Save / Watched / Not now / Not interested / Edit buttons, ⌘K search) is a client component. It renders only when the session belongs to the Owner and loads its data through server actions. This keeps the public HTML cacheable and identical for every Visitor.
 - A Film without a `poster_path` renders as a **poster placeholder card**: same 2:3 shape, the title in the display serif and the year, on a muted background. This applies everywhere posters appear (recommendation rows, Watchlist, Watched, search results, film page).
 - Posters load straight from TMDB's image CDN at TMDB's own sizes (`w185`/`w342`/`w500`), with `next/image` set to `unoptimized` for that host. This keeps the site inside Vercel's image-optimisation quota.
 
@@ -104,7 +104,7 @@ Sticky top nav: site name, links (Recommendations, Watched and About jump to sec
 | # | Section | Visitor sees | Owner also sees |
 | --- | --- | --- | --- |
 | | **Hero** | Headline, intro (placeholder copy for the Owner to write) | |
-| 01 | **Recommendations** | Two poster rows: **For you** and **New releases**, each labelled "refreshed X ago" | **Refresh** button (refreshes both rows). Save / Not now / Not interested on each card. |
+| 01 | **Recommendations** | Two poster rows: **For you** and **New releases**, each labelled "refreshed X ago" | **Refresh** button (refreshes both rows). Save / Watched / Not now / Not interested on each card. |
 | | **Watchlist** | (hidden) | Poster grid of saved Films, newest first, with "Mark watched" (the same form as adding a Watched film) and "Remove" |
 | 02 | **Watched** | The total count and two rows of the most recently watched Films (12 cards at the widest grid, fewer on narrower screens), then a **See all** link to `/watched` | Edit on each card (Liked, date, comment, remove) |
 | | **About** | Bio (placeholder copy) | |
@@ -176,13 +176,14 @@ A real page with the poster, year, runtime, genres, director(s), top cast, TMDB 
 | Action | Effect |
 | --- | --- |
 | **Save** | Insert a `user_films` row with status `watchlist`, and delete any Dismissal of the Film in the same statement. The card leaves the row immediately (optimistic UI). |
+| **Watched** | Opens the Mark watched form (Liked, date, comment) for a Film the Owner has already seen. The date starts empty, not today, because it was probably seen long ago. Adding it takes the card out of the row and has every effect of adding a Watched film, so it does feed the Taste profile. Removing it again from Watched brings the card back. |
 | **Not now** (Snooze) | Upsert into `dismissals` with kind `snooze` and `until = now() + 90 days`, and delete any Watchlist row in the same statement. |
 | **Not interested** | Upsert into `dismissals` with kind `never`, and delete any Watchlist row in the same statement. |
-| **Undo** | A toast with Undo for 10 s after any of the above. The action returns the Film's Watchlist row and Dismissal from before (with their original dates), and Undo writes exactly that back. Dismissals can also be removed later from a "Dismissed" list. In v1 that list is a small owner-only drawer reached from the Recommendations section; it shows each Film's kind and, for a Snooze, its end date. |
+| **Undo** | A toast with Undo for 10 s after Save, Not now or Not interested. The action returns the Film's Watchlist row and Dismissal from before (with their original dates), and Undo writes exactly that back. Dismissals can also be removed later from a "Dismissed" list. In v1 that list is a small owner-only drawer reached from the Recommendations section; it shows each Film's kind and, for a Snooze, its end date. |
 
 The latest action wins: a Film is on the Watchlist or dismissed, never both. A Watched film can't be saved or dismissed, and marking a Film Watched deletes its Dismissal. Undo never touches a Watched row.
 
-None of these touch the Taste profile. A Refresh is the only thing that replaces a row; acting on cards just removes them from the current view. They change only private rows, so no cached page changes: Visitors keep seeing the whole Batch until the next Refresh, while the Owner's view hides the cards they have acted on (fetched after load, so it survives a reload).
+Apart from **Watched**, none of these touch the Taste profile. A Refresh is the only thing that replaces a row; acting on cards just removes them from the current view. Save, Not now and Not interested change only private rows, so no cached page changes: Visitors keep seeing the whole Batch until the next Refresh, while the Owner's view hides the cards they have acted on (fetched after load, so it survives a reload).
 
 ## 6. Data model
 

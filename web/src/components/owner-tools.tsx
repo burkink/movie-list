@@ -25,8 +25,8 @@ type OwnerTools = {
   isOwner: boolean;
   openSearch: () => void;
   openEditor: (film: PickedFilm) => void;
-  /** The Mark watched form for a saved film. */
-  openMarkWatched: (film: PickedFilm) => void;
+  /** The Mark watched form. With `seenBefore` it starts with no date instead of today's. */
+  openMarkWatched: (film: PickedFilm, options?: { seenBefore?: boolean }) => void;
   /** Tell the lists what changed and show `text` as a toast, optionally with a button. */
   notify: (change: WatchedChange, text: string, action?: ToastAction) => void;
   /** Show a message for a few seconds; with a button (Undo), for 10 seconds. */
@@ -67,7 +67,7 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
   const isOwner = Boolean(session);
   const [searchOpen, setSearchOpen] = useState(false);
   const [editing, setEditing] = useState<PickedFilm | null>(null);
-  const [marking, setMarking] = useState<PickedFilm | null>(null);
+  const [marking, setMarking] = useState<{ film: PickedFilm; seenBefore: boolean } | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string; action?: ToastAction } | null>(null);
   const listeners = useRef(new Set<(change: WatchedChange) => void>());
 
@@ -111,9 +111,9 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
         setSearchOpen(false);
         setEditing(film);
       },
-      openMarkWatched: (film) => {
+      openMarkWatched: (film, { seenBefore = false } = {}) => {
         setSearchOpen(false);
-        setMarking(film);
+        setMarking({ film, seenBefore });
       },
       notify,
       toast: (text, action) => setToast({ id: Date.now(), text, action }),
@@ -144,15 +144,16 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
         />
       ) : null}
       {isOwner && marking ? (
-        <OwnerDialog label={`Mark ${marking.title} watched`} onCancel={() => setMarking(null)}>
+        <OwnerDialog label={`Mark ${marking.film.title} watched`} onCancel={() => setMarking(null)}>
           <MarkWatchedForm
-            key={marking.tmdbId}
-            film={marking}
+            key={marking.film.tmdbId}
+            film={marking.film}
+            seenBefore={marking.seenBefore}
             onCancel={() => setMarking(null)}
             onDone={(outcome) => {
               setMarking(null);
-              if (outcome === "exists") setEditing(marking);
-              else notify({ type: "added", tmdbId: marking.tmdbId }, `Added ${marking.title} to Watched.`);
+              if (outcome === "exists") setEditing(marking.film);
+              else notify({ type: "added", tmdbId: marking.film.tmdbId }, `Added ${marking.film.title} to Watched.`);
             }}
           />
         </OwnerDialog>

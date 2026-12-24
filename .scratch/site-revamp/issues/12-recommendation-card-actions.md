@@ -30,3 +30,5 @@
 **Checked:** 164 tests, lint, typecheck, build (`/` still static). In the browser on the dev DB: each action hides the card at once and shows the right toast; Save shows up in the Watchlist and Undo removes it; after a reload the dismissed cards stay hidden; the drawer lists both kinds with the Snooze end date (18 Mar 2027); Remove brings them back; Undo scrolls the card back into view; at 375 px nothing overflows. The Visitor HTML has no card buttons. The dev DB is back to 0 Dismissals and 0 Watchlist rows.
 
 **Merged (2026-12-18)** in PR #84 (f265be7). Production checked read-only: all 12 cards show Save / Not now / Not interested, and the Dismissed drawer opens (empty).
+
+**Added later (2026-12-24): Watched on the cards.** The Owner asked to add already-seen Films straight from the rows. **Watched** opens the same form as the Watchlist's Mark watched, but with an empty date, so Films seen long ago don't count as watched today in the Stats. Adding a Film anywhere on the page takes its card out of the rows, and removing it from Watched brings it back.

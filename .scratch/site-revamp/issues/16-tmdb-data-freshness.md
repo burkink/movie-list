@@ -28,3 +28,5 @@
 **First production run (2026-12-24).** The Owner started it from Vercel's Cron Jobs page: 200, `{"due":0,"updated":0,"gone":[],"failed":0}`. Deployment protection was on (a logged-out request still gets a 302 to Vercel's login), so it doesn't block cron calls.
 
 **Moved to Vercel Schedules (2026-12-24)** at the Owner's choice, because Vercel is retiring Cron Jobs and Schedules keep a history of runs. Same endpoint, time and `CRON_SECRET`; only `web/vercel.json` changed. `requestMethod` must stay `GET`, since schedules send POST by default. To go back, restore the `crons` entry and remove `schedules` in one change.
+
+**First scheduled-job run (2026-12-24).** After PR #93 (057ee65), one manual run of `refresh-films` in production: Completed in 210 ms, `{"due":0,"updated":0,"gone":[],"failed":0}`. It sends `CRON_SECRET` and gets through deployment protection, and the old cron job is gone.
