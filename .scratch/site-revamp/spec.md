@@ -360,7 +360,7 @@ sequenceDiagram
 ### Train and deploy the model
 
 1. The Owner runs the **Train model** workflow (`workflow_dispatch`).
-2. It downloads `ml-32m.zip` (cached with `actions/cache`), trains ALS (factors 64, reg 0.05, 15 iterations, as today), and exports:
+2. It downloads `ml-32m.zip` (cached with `actions/cache`), checks it against a SHA-256 saved in the workflow, trains ALS (factors 64, reg 0.05, 15 iterations, as today), and exports:
    - `item_factors.npy` (float32)
    - `items.csv` (MovieLens ID ↔ IMDb ↔ TMDB, one row per factor row; CSV rather than parquet so scoring needs only numpy)
    - `meta.json` (version, hyperparameters, data cutoff)

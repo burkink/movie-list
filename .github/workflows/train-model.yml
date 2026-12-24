@@ -18,8 +18,8 @@ defaults:
 
 env:
   DATASET: ml-32m
-  # Published at https://files.grouplens.org/datasets/movielens/ml-32m.zip.md5
-  DATASET_MD5: d472be332d4daa821edc399621853b57
+  # Of a copy whose MD5 matches the published ml-32m.zip.md5 (d472be332d4daa821edc399621853b57).
+  DATASET_SHA256: e4a68655d7386b8f95f2f2424b2ff975dfdd15ffd59e0d864a14dca43e99d6ee
   REGISTRY: us-east1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/movie-list
 
 jobs:
@@ -50,15 +50,19 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ml-32m.zip
-        key: movielens-${{ env.DATASET_MD5 }}
+        key: movielens-${{ env.DATASET_SHA256 }}
 
+    # Ubuntu no longer trusts the authority behind this server's certificate (emSign Root CA - G1), so
+    # --insecure skips that check. The SHA-256 check below is what proves the file is the right one:
+    # never remove it, or use the file before it, while --insecure is here.
     - name: Download MovieLens
       if: steps.cache.outputs.cache-hit != 'true'
-      run: curl -fsSL --retry 3 -o "$DATASET.zip" "https://files.grouplens.org/datasets/movielens/$DATASET.zip"
+      run: curl -fsSL --insecure --retry 3 -o "$DATASET.zip" "https://files.grouplens.org/datasets/movielens/$DATASET.zip"
 
     - name: Verify and unpack MovieLens
       run: |
-        echo "$DATASET_MD5  $DATASET.zip" | md5sum --check
+        echo "$DATASET_SHA256  $DATASET.zip" | sha256sum --check --strict
+        mkdir -p data/raw
         unzip -q "$DATASET.zip" "$DATASET/ratings.csv" "$DATASET/links.csv" "$DATASET/checksums.txt" -d data/raw
 
     - name: Install uv
