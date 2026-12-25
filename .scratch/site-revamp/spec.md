@@ -1,6 +1,6 @@
 # Spec: Movie List site revamp
 
-Status: agreed design, not started. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md). The decisions that are hardest to reverse are recorded as ADRs in [`docs/adr/`](../../docs/adr/).
+Status: built and live since 2026-12-25 (tickets 01–18 resolved). Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md). The decisions that are hardest to reverse are recorded as ADRs in [`docs/adr/`](../../docs/adr/).
 
 ## 1. Goals and non-goals
 
