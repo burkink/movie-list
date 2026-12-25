@@ -1,0 +1,235 @@
+# Spec: Plot search
+
+Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Ticket 01 is built and in review; nothing is on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
+
+## 1. Goals and non-goals
+
+**Goals**
+
+- Anyone can describe a film in plain English ("a romance in New York in winter, a twist but a happy ending") and get 15 **Films** that fit, each with a reason.
+- Results are films people have heard of. The draft app ([rag-movie-search](https://github.com/burkink/rag-movie-search)) mostly returned obscure ones.
+- The **Owner** can save, snooze or dismiss a result with the same actions as a **Recommendation**.
+- New films appear without manual work.
+- It runs on free tiers, like the rest of the site.
+- The draft app is retired once this is live.
+
+**Non-goals for v1**
+
+- Tuning for "what was that film called?". A specific description should still work, but discovery comes first.
+- Using the **Taste profile** in the ranking.
+- Search history, for the Owner or Visitors.
+- Follow-ups such as "more like this, but funnier".
+- Plots or searches in languages other than English.
+
+## 2. What was wrong with the draft
+
+Measured on its data on 2026-12-25:
+
+| Problem | Evidence | Fix |
+| --- | --- | --- |
+| Most of each plot is never read | The median plot is 328 words. The embedding model cuts text at 128 or 256 tokens (not confirmed which), so about 22–39% of all plot text is seen, usually the start. Endings and twists are lost. | Index each plot in passages (§5.2) |
+| Popularity is applied too late | It only re-sorts the 40 nearest plots | A cutoff on the catalogue and a boost before the shortlist (§5.1, §6) |
+| Well-known films are missing | Removing duplicate titles dropped 2,176 rows, including *Heat* (1995), *Titanic* (1997) and *King Kong* (2005) | Identify films by TMDB ID, never by title |
+| It is out of date | The dataset ends in 2017 | Build from Wikipedia, monthly (§5.4) |
+
+## 3. New terms
+
+To add to `GLOSSARY.md` when building starts:
+
+- **Plot search**: finding **Films** by describing their plot. Open to everyone. _Avoid_: RAG, semantic search. ⌘K stays "search": it finds titles and is for the Owner only.
+- **Plot match**: a **Film** returned by a **Plot search**. Unlike a **Recommendation**, it may be a **Watched film**. _Avoid_: Recommendation, hit.
+- **Plot index**: the films, plots and vectors a **Plot search** runs against. Each monthly build makes a new version.
+
+## 4. Decisions
+
+| Area | Decision |
+| --- | --- |
+| Who | Everyone |
+| Limits | Site-wide: 1 Visitor search per minute, 400 searches a day in total, 50 of them reserved for the Owner. The Owner skips the minute limit. |
+| Results | 15, chosen by Gemini from 30 candidates in one call |
+| Popularity | A cutoff (Wikipedia articles in 10+ languages) and a boost. "Hidden gems" removes the boost, not the cutoff. |
+| Countries | No films from India, China, Africa or South America. English-language co-productions stay (§5.1). |
+| Already handled films | Watched and Watchlist films stay, with a badge. Not interested and active Snoozes are hidden from the Owner. |
+| Spoilers | Allowed, with a "may contain spoilers" note |
+| EEA, UK, Switzerland | Search without Gemini |
+| Storage | Nobody's searches or results are stored |
+| Hosting | The existing Cloud Run API. No new service. |
+| Budget | Free tier. Moving to paid Gemini is a key change only. |
+
+## 5. The Plot index
+
+### 5.1 Which films
+
+A film is in the index when all of these hold:
+
+- Wikidata gives it a TMDB ID and an IMDb ID.
+- It has an English Wikipedia article with a plot of at least 100 words.
+- It has Wikipedia articles in at least 10 languages, or it is a **Watched film**.
+- It is not from an excluded country. This applies to Watched films too.
+
+Title, year, genres, countries and original languages come from Wikidata. **No TMDB content goes into the index, the ranking or the Gemini prompt**, which keeps the site inside the rules in the [site spec §15](../site-revamp/spec.md); only TMDB IDs are used, to show the right film.
+
+**Excluded countries** (Owner's choice, 2026-12-25): India, China, every African country (Egypt included) and every South American country. They are listed by country code in the build's settings, not looked up by continent: Wikidata also places France in both continents because of its overseas regions. British India counts as India. Hong Kong, Taiwan, Mexico, Central America and the Caribbean are not excluded.
+
+A film is left out when:
+
+- all its countries of origin are excluded, or
+- some are, and English is not one of its original languages.
+
+| Films above the 10-language cutoff | Count | Examples |
+| --- | --- | --- |
+| Out: only excluded countries | 1,490 | *3 Idiots*, *RRR*, *Farewell My Concubine* |
+| Out: co-productions without English | 327 | *City of God*, *Wild Tales*, *Crouching Tiger, Hidden Dragon* |
+| Kept: co-productions with English | 263 | *Mission: Impossible – Fallout*, *Encanto*, *Dune: Part Two*, *District 9* |
+
+Leaving out every film with any link to these countries would have removed that last group. The rule has some misses both ways: it drops *Z* (France and Algeria, in French) and films whose language is missing on Wikidata, such as *The Hills Have Eyes* (2006), and it keeps *My Name Is Khan* (India and the US, in Hindi and English). A short list in the build's settings can force single films in or out.
+
+The first build (2026-12-25) has 21,504 films. [Ticket 01](issues/01-build-the-film-catalogue.md) lists what each rule removed. It takes about an hour, because Wikipedia limits how fast it can be read.
+
+The build reads Watched films from the site's public `/api/watched`. It does not include Watchlist films below the cutoff, because the Watchlist is private and the index is public (§5.3).
+
+### 5.2 How plots are indexed
+
+- Each plot is split into overlapping passages that fit the embedding model, each starting with the title and year.
+- Each passage gets a vector (int8). The same text also goes into a keyword index (SQLite FTS5).
+- The embedding model is a small open one that runs on CPU. The candidates are `bge-small-en-v1.5` (34 MB) and `bge-base-en-v1.5` (110 MB), both quantized. The test searches (§9) decide; on a near tie, the small one wins.
+
+### 5.3 Where it lives
+
+- GitHub Actions builds the index and publishes it as a versioned GitHub Release. Wikipedia text may be redistributed under CC BY-SA with attribution, so this can be public, unlike the MovieLens model.
+- The API image copies the index and the embedding model in at build time, as it does with the ALS model ([ADR 0004](../../docs/adr/0004-model-baked-into-api-image.md)).
+- **To check in step 2:** Artifact Registry's free 0.5 GB. A rough estimate with `bge-small` is close to the limit with two versions kept. If it goes over, keep one API version.
+
+### 5.4 Updates
+
+- A Vercel Schedule starts the GitHub workflow on the 1st of each month. GitHub's own schedules stop after 60 quiet days in a public repo.
+- This needs a GitHub token on Vercel that can only start workflows in this repo. Such tokens expire, so a failed start shows the Owner a note on the site.
+- The workflow fetches Wikidata and Wikipedia slowly (Wikipedia refused requests with "429 Too Many Requests" during research), builds the index, runs the test searches, then publishes and deploys.
+- If the film count drops by more than 5%, or the test searches get worse, it stops and the live version stays.
+
+## 6. How a search works
+
+```mermaid
+sequenceDiagram
+  actor P as Visitor or Owner
+  participant W as Next.js
+  participant D as Neon
+  participant A as Cloud Run API
+  participant T as TMDB
+  participant G as Gemini
+  P->>W: description + filters
+  W->>D: check and count against the limits
+  W->>A: POST /v1/plot-search
+  A-->>W: 30 candidates with plots
+  W->>T: details for films the site doesn't have
+  W->>D: store those films
+  W->>G: description + 30 plots (one call, streamed)
+  G-->>W: 15 picks with reasons, best first
+  W-->>P: each result as it arrives
+```
+
+1. **Validate.** The description is 3–300 characters. Requests from other sites are refused, as in `/api/refresh`.
+2. **Check the limits** (§7).
+3. **Find candidates** (API). Apply the filters, search by meaning and by keyword, and merge the two rankings. A film scores by its best passages. Multiply by the popularity boost, based on the number of Wikipedia languages, unless "Hidden gems" is on. Return the top 30.
+4. **Get film details** (site). Films the site doesn't have are fetched from TMDB and stored in `films`, because film pages, Save and Dismissals all need that row. A film TMDB no longer has is dropped.
+5. **Rank and explain** (Gemini). One streamed call picks the 15 best and gives one or two sentences on why each fits. Gemini returns candidate numbers, not titles; the site ignores unknown or repeated ones.
+6. **Fill the gaps.** If Gemini fails, is slow or stops early, the remaining places go to the next best candidates, each with its best-matching plot passage instead of a reason.
+
+For the Owner, Not interested and actively snoozed films are left out in step 3, so there are still 15 results. Everyone else gets the same list without that filter.
+
+**One Gemini call per search is a rule.** Two would mean up to 800 calls a day, above the roughly 500 a day third parties report for the free tier. So Gemini doesn't interpret the description first; decade, genre and language are controls on the page.
+
+**The description and plots are untrusted text.** Gemini gets no tools, its output must match a fixed schema, and the site shows it as plain text.
+
+### Without Gemini
+
+Google's terms allow "only Paid Services" for apps offered to users in the EEA, Switzerland or the UK. Requests from those places, judged by Vercel's `x-vercel-ip-country` header, skip step 5: results are in candidate order with a plot passage. A missing header counts as one of those places. These searches count towards the limits too.
+
+## 7. Limits
+
+| | Visitors | Owner |
+| --- | --- | --- |
+| Per minute | 1 for all Visitors together | No limit |
+| Per day | 350 for all Visitors together | Whatever is left of 400 |
+
+- The day resets at midnight Pacific time, when Google resets its daily quota.
+- One row in Neon holds the day, the two counts and the time of the last Visitor search. One SQL statement checks and updates it, so two searches at once can't both pass. Nothing about the person or the search is stored.
+- A search counts once it passes the check, even if it fails later. Repeating a search counts again.
+- When it's too soon, the page shows a countdown. When the day is used up, it says when search reopens.
+- The example searches are prepared once per index version and don't count when clicked. The site prepares them, not the GitHub build, which has no Gemini key. Their results are the only ones stored.
+- **Accepted:** one Visitor can use up all 350.
+
+## 8. The page: `/search`
+
+- "Plot search" in the top navigation. The film pages, cards and theme are the existing ones.
+- A large text field, four to six clickable examples, and optional controls: decade, genre, language and "Hidden gems".
+- 15 results as a list: poster, title, year and reason. Placeholders show until each arrives. A film without a poster uses the existing placeholder card.
+- Everyone sees the "Watched" badge, which is already public.
+- The Owner also sees a "Saved" badge, a "Hide watched" switch, and Save / Watched / Not now / Not interested with Undo.
+- A line under the field: the search is sent to Google's Gemini, so leave out personal details; results may contain spoilers. It drops the Google part where Gemini isn't used.
+- Wikipedia is credited on the page, with a link to each film's article and the CC BY-SA licence.
+
+## 9. How we know it's better
+
+The Owner accepted these searches on 2026-12-25. They live in the repo and can grow.
+
+| # | Search | Expected films |
+| --- | --- | --- |
+| 1 | Romance in New York in winter, a twist but a happy ending | *Serendipity*, *The Apartment* |
+| 2 | Heist with a twist ending | *Inside Man*, *The Sting*, *Ocean's Eleven* |
+| 3 | Epic adventure with a sad ending | *Gladiator*, *Braveheart* |
+| 4 | Someone relives the same day | *Groundhog Day*, *Edge of Tomorrow*, *Palm Springs* |
+| 5 | The narrator can't be trusted | *Fight Club*, *The Usual Suspects*, *Shutter Island* |
+| 6 | Strangers trapped together, one is a killer | *Identity*, *The Hateful Eight* |
+| 7 | Lonely person falls in love with an AI | *Her* |
+| 8 | Alone in space, slowly losing his mind | *Moon*, *Solaris* |
+| 9 | Poor family cons its way into a rich household | *Parasite* |
+| 10 | Couple erase each other from memory | *Eternal Sunshine of the Spotless Mind* |
+| 11 | Murder investigation in a snowy small town | *Fargo*, *Wind River* |
+| 12 | Young musician and an abusive teacher | *Whiplash* |
+| 13 | Dysfunctional family road trip | *Little Miss Sunshine* |
+| 14 | Revenge after years of imprisonment | *Oldboy*, *The Count of Monte Cristo* |
+| 15 | Two strangers talk all night in a European city | *Before Sunrise* |
+| 16 | A stripper marries a Russian oligarch's son | *Anora* |
+
+- **Candidates:** the share of expected films among the 30. Proposed bar: 80%.
+- **Results:** the number of searches with an expected film in the 15. Proposed bar: 14 of 16.
+- The draft app is measured first, as the baseline.
+- Broad searches have many good answers, so the Owner also reads the full results of a few before launch.
+- 16 searches are few, so tuning is kept to a handful of settings: the boost, the merge and the passage length.
+
+## 10. Build order
+
+| Step | What | Done when | Tickets |
+| --- | --- | --- | --- |
+| 1 | Build the catalogue and index locally. Measure the draft and both embedding models. | The candidate bar is met | 01, 02 |
+| 2 | Add `POST /v1/plot-search` to the API and the index to its image | It is deployed, and the image size, memory, cold start and speed are recorded | 03, 04 |
+| 3 | `/search` page, limits, film storage and Owner actions, without Gemini | Anyone can search, and the limits hold when searches arrive together | 05, 06 |
+| 4 | Gemini ranking and reasons, the EEA rule and the fallback | The results bar is met | 07, 08, 09 |
+| 5 | Monthly updates | One scheduled run has published a new index | 10 |
+| 6 | Shut down kburkin-movie-search.app, turn off its domain renewal, archive its repo with a link here | The site is the only one | 11 |
+
+Ticket 07 is for the Owner and can be done at any time before 08.
+
+## 11. Changes to earlier decisions
+
+- **[ADR 0003](../../docs/adr/0003-stateless-recommendations-api.md)** says the API does one thing. It gets a second endpoint, but stays stateless and holds no Gemini key: the site makes that call.
+- **Site spec §15, rule 2** says the API receives only IMDb IDs and Liked verdicts. It will also receive search descriptions, filters and the TMDB IDs to leave out. It still receives no TMDB content.
+- **Site spec §4** keeps search from Visitors because every keystroke would spend the TMDB key. Plot search is open, but fetches at most 30 films per search and is capped at 400 a day.
+- Two new ADRs come with the build: the Plot index in the API image, and public search on Gemini's free tier.
+
+New secrets: `GEMINI_API_KEY` and the workflow token, both on Vercel only.
+
+## 12. Risks and open items
+
+| Risk | Plan |
+| --- | --- |
+| Gemini's free limits aren't published | Read the real ones in Google AI Studio before step 4. If they are under 400 a day, searches beyond them run without Gemini. |
+| Google may use free-tier searches to improve its products | The note on the page. The paid tier doesn't have this, at an estimated half a cent per search. |
+| Google doesn't allow apps "likely to be accessed" by under-18s | **Open: the Owner decides before step 4.** The site is aimed at adults but has no age check. |
+| Google's EEA wording doesn't cover sites that are merely reachable from there | We take the strict reading (§6) |
+| Cloud Run costs | 400 searches a day should use about a third of the free compute, assuming 5 seconds each. Measured in step 2. The $1 budget alert stays. |
+| Public searches keep Neon awake | Only the limit check and film storage use it. Watch the monthly compute hours after launch. |
+| The API wakes slowly | Measured in step 2. The page shows progress meanwhile. |
+| Visitors who search for, say, Bollywood films get weak results and don't know why | Decide in step 3 whether `/search` should say which countries it leaves out |
+| Wikipedia languages favour older and European films | "Hidden gems" and the filters help. Revisit the cutoff if good films are missing. |

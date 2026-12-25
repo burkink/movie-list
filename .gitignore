@@ -216,3 +216,6 @@ logs/
 
 # Cached TMDB responses of the old import script
 ml/.cache/
+
+# Python ignores build/ above; the catalogue code lives in a package of that name
+!search/src/plot_search/build/

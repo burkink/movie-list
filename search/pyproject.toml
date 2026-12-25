@@ -1,0 +1,17 @@
+[project]
+name = "plot-search"
+version = "0.1.0"
+description = "Plot search for the Movie List site: the film catalogue and its index"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+# Building the catalogue (plot_search.build). Kept out of the API image.
+build = [
+    "httpx>=0.28.0",
+    "mwparserfromhell>=0.6.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.0,<0.12.0"]
+build-backend = "uv_build"
