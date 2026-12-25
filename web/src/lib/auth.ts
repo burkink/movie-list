@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import * as schema from "@/db/schema";
+import { e2eAuthEnabled } from "@/lib/e2e-auth";
 import { validateOwnerIdentity } from "@/lib/owner-gate";
 
 // BETTER_AUTH_URL is the production URL on Vercel (Production and Preview) and
@@ -36,6 +37,8 @@ export const auth = betterAuth({
     },
     validateUserInfo: validateOwnerIdentity(process.env.OWNER_GITHUB_ID),
   },
+  // For the Playwright test only: its seed script writes the one account. Sign-up never exists.
+  emailAndPassword: { enabled: e2eAuthEnabled(process.env), disableSignUp: true },
   socialProviders: {
     github: {
       clientId: process.env.GITHUB_CLIENT_ID ?? "",

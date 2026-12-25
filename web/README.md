@@ -21,12 +21,22 @@ pnpm dev
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | Generates route types, then `tsc --noEmit` |
 | `pnpm test` | Vitest, including the migrations applied to an in-memory Postgres (PGlite) |
+| `pnpm e2e` | The Playwright smoke test, against a throwaway database (see below) |
 | `pnpm db:generate` | Writes a new migration in `drizzle/` from `src/db/schema.ts` |
 | `pnpm db:migrate` | Applies pending migrations to `DATABASE_URL` |
 
 ## Schema changes
 
 Edit `src/db/schema.ts`, run `pnpm db:generate`, commit the new file in `drizzle/`, then `pnpm db:migrate` against the dev branch. Never edit a migration that has already been applied to production.
+
+## Browser test
+
+One Playwright test (`e2e/smoke.spec.ts`) runs on every pull request: log in, find a film with ⌘K, mark it watched, see it first in Watched, press Refresh, and see both rows. It uses a production build, real TMDB and a new Neon branch that is deleted afterwards. A small stand-in (`e2e/fake-rec-api.mjs`) plays the recommendations API.
+
+- **Login**: `pnpm e2e` sets `E2E_AUTH=1`, which turns on a password login for the account that `e2e/seed.mjs` creates. It stays off on Vercel even if someone sets the variable there (`src/lib/e2e-auth.ts`).
+- **GitHub**: the variable `NEON_E2E_PROJECT_ID` and the secrets `NEON_E2E_API_KEY` and `TMDB_API_KEY`. The Neon project is separate, empty and used for nothing else, and the key is limited to it, so the test can't reach the site's data.
+- **When it fails**: download the `playwright` artifact from the run and open the trace with `pnpm exec playwright show-trace <trace.zip>`.
+- **Locally**: create an empty branch in that Neon project, then `E2E_DATABASE_URL='<its address>' pnpm e2e`. It needs Chrome, and the seed refuses a database that already has data.
 
 ## Keeping TMDB details fresh
 

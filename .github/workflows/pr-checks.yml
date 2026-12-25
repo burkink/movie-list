@@ -121,6 +121,67 @@ jobs:
     - name: Test
       run: pnpm test
 
+  e2e:
+    name: Browser test
+    runs-on: ubuntu-latest
+    # Pull requests from forks don't get the secrets this needs.
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        package_json_file: web/package.json
+
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: pnpm
+        cache-dependency-path: web/pnpm-lock.yaml
+
+    - name: Install dependencies
+      run: pnpm install --frozen-lockfile
+
+    # The key can only reach the empty Neon project made for this test, never the site's data.
+    - name: Create a throwaway database
+      env:
+        NEON_API_KEY: ${{ secrets.NEON_E2E_API_KEY }}
+        NEON_PROJECT_ID: ${{ vars.NEON_E2E_PROJECT_ID }}
+        NEON_BRANCH_NAME: e2e-${{ github.run_id }}-${{ github.run_attempt }}
+      run: node e2e/neon-branch.mjs create
+
+    - name: Migrate, seed, build and test
+      env:
+        TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      run: pnpm e2e
+
+    - name: Upload the Playwright trace
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: playwright
+        path: |
+          web/playwright-report
+          web/test-results
+        if-no-files-found: ignore
+        retention-days: 7
+
+    - name: Delete the throwaway database
+      if: always() && env.NEON_BRANCH_ID != ''
+      env:
+        NEON_API_KEY: ${{ secrets.NEON_E2E_API_KEY }}
+        NEON_PROJECT_ID: ${{ vars.NEON_E2E_PROJECT_ID }}
+      run: node e2e/neon-branch.mjs delete
+
   pr-size-check:
     name: PR Size Check
     runs-on: ubuntu-latest
