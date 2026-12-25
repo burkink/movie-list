@@ -4,7 +4,7 @@
 
 **Blocked by:** 05: Sort and filter the Watched list; 06: Film page and modal; 07: 03 Stats; 12: Save / Not now / Not interested on recommendations; 15: For-you row; 16: Keep TMDB data under 6 months old; 17: Playwright smoke test in CI
 
-**Status:** merged; left for the Owner: revoke the old GitHub token, write the Hero and About copy
+**Status:** resolved
 
 **Owner steps (manual):** stop adding Films in Streamlit, shut down the Streamlit Cloud app, revoke the old GitHub token and OMDB key, resolve the manual-fix list, and write the Hero and About copy.
 
@@ -13,7 +13,7 @@
 - [x] Removed from `main`: the Streamlit app and its config, the GitHub-sync "Add movie" PR flow, the OMDB code, the poetry leftovers, the broken scheduled retrain script, the legacy data files and the old recommendation scripts superseded by the `ml` package.
 - [x] The README describes the new site, how to run each part locally, the workflows and the free-tier setup.
 - [x] An accessibility pass is done: keyboard navigation, focus states, contrast in both themes, alt text and placeholder cards.
-- [ ] The production site works end to end for a Visitor and for the Owner.
+- [x] The production site works end to end for a Visitor and for the Owner.
 
 ## Comments
 
@@ -27,3 +27,4 @@
 - **Bug found on the way.** Opening a film while logged in logged a database error containing the session token, because Next.js cut off a query it had started ahead of time. `getCommentForOwner` now waits for a real request.
 - **Merged** as PR #96 (3346783) after the Streamlit Cloud app was deleted (404). Production checked as a Visitor: main page, Watched, Stats and a film page load. The API was redeployed and its smoke check passed.
 - **Login** on the public address works (confirmed by the Owner). The `OMDB_API_KEY` secret is deleted from GitHub.
+- **Resolved (2026-12-25).** The Hero and About texts are live (PR #97). On the public address the Owner logged in and refreshed both rows (12 films each), and confirmed that the old GitHub token is revoked.
