@@ -6,7 +6,7 @@
 [data-theme="light"] {
   --background: #f6f4ef;
   --foreground: #1a1916;
-  --muted: #6f6b62;
+  --muted: #67635a; /* 4.5:1 or more on --surface too */
   --rule: #dcd8ce;
   --surface: #ebe8e0;
   /* 03 Stats: one blue ramp. Liked is the stronger step; both clear 2:1 on the background. */
@@ -52,6 +52,14 @@ html {
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+/* One clear keyboard focus ring everywhere. Components can still set their own. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
 }
 
 /* Keep anchored section headings clear of the sticky nav. */

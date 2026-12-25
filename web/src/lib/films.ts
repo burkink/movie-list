@@ -3,6 +3,7 @@ import "server-only";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
 import { db } from "@/db";
@@ -34,6 +35,9 @@ export async function getFilm(tmdbId: number): Promise<FilmDetails | null> {
 export async function getCommentForOwner(tmdbId: number): Promise<string | null> {
   const requestHeaders = await headers();
   if (!getSessionCookie(requestHeaders)) return null;
+  // Only for a real request: Next also prerenders this route ahead of time, cuts the session query
+  // off halfway, and the logged error would include the session token.
+  await connection();
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!isOwnerSession(session, process.env.OWNER_GITHUB_ID)) return null;
   return fetchOwnerComment(db(), ownerId(), tmdbId);

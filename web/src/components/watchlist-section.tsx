@@ -86,7 +86,7 @@ function Watchlist() {
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="mb-6 text-red-600 dark:text-red-400">
+        <p role="alert" className="mb-6 text-red-700 dark:text-red-400">
           {error}
         </p>
       ) : null}
@@ -118,12 +118,12 @@ function Watchlist() {
                     </figcaption>
                   </figure>
                 </Link>
-                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
                   <button
                     type="button"
                     onClick={() => openMarkWatched(film)}
                     aria-label={`Mark ${film.title} watched`}
-                    className="text-foreground underline-offset-4 hover:underline"
+                    className="min-h-6 text-foreground underline-offset-4 hover:underline"
                   >
                     Mark watched
                   </button>
@@ -132,7 +132,7 @@ function Watchlist() {
                     onClick={() => remove(film)}
                     disabled={removing !== null}
                     aria-label={`Remove ${film.title} from the Watchlist`}
-                    className="text-muted underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+                    className="min-h-6 text-muted underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
                   >
                     {removing === film.tmdbId ? "Removing…" : "Remove"}
                   </button>

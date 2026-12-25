@@ -41,7 +41,7 @@ const details: TmdbMovieDetails = {
 };
 
 describe("filmRow", () => {
-  it("maps TMDB details like the legacy import does", () => {
+  it("maps TMDB details to our columns", () => {
     const row = filmRow(details, FETCHED);
     expect(row).toMatchObject({
       tmdbId: 1064213,

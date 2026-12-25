@@ -1,5 +1,4 @@
-// Pure mapping from TMDB responses to our rows. Mirrors ml/src/movie_recs/legacy.py, so films added
-// on the site look exactly like the imported ones.
+// Pure mapping from TMDB responses to our rows.
 
 export const TOP_CAST = 10;
 

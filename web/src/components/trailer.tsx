@@ -38,7 +38,7 @@ export function Trailer({ youtubeKey, title }: { youtubeKey: string; title: stri
         <button
           type="button"
           onClick={() => setPlaying(true)}
-          aria-label={`Play the trailer for ${title}`}
+          aria-label={`Play trailer for ${title}`}
           className="group absolute inset-0 h-full w-full"
         >
           <Image

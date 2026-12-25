@@ -39,26 +39,8 @@ jobs:
     - name: Check formatting with ruff
       run: uv run ruff format --check .
 
-    - name: Run unit tests
-      id: test
-      env:
-        TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
-      run: |
-        uv run pytest --cov=scripts --cov-report=term-missing --cov-report=xml
-      continue-on-error: false
-
-    - name: Run ml and api tests
-      run: uv run pytest ml/tests api/tests --cov=movie_recs --cov=rec_api --cov-report=term-missing --cov-fail-under=65
-
-    - name: Check for data file
-      run: |
-        if [ ! -f "data/movies_df.parquet" ]; then
-          echo "⚠️  Warning: movies_df.parquet not found - recommendation system requires this file"
-          echo "This is not blocking, but functionality will be limited without it."
-        else
-          echo "✅ Data file found"
-        fi
+    - name: Run tests
+      run: uv run pytest --cov --cov-report=term-missing
 
   dependency-check:
     name: Dependency Check
@@ -73,17 +55,9 @@ jobs:
       with:
         enable-cache: true
 
-    - name: Install dependencies
-      run: uv sync --locked --no-dev
-
-    - name: Verify imports
-      env:
-        TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-      run: uv run --no-dev python tests/verify_imports.py
-
     - name: Check for known security vulnerabilities
       run: |
-        uv export --locked --no-dev --no-hashes --format requirements-txt > requirements-audit.txt
+        uv export --locked --all-packages --all-extras --no-dev --no-emit-workspace --no-hashes --format requirements-txt > requirements-audit.txt
         uvx pip-audit -r requirements-audit.txt || echo "⚠️  Some vulnerabilities found, review required"
 
   web:

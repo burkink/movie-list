@@ -1,135 +1,95 @@
-# Pet project: Movies dashboard
+# Movie List
 
-Online dashboard [(kburkin-movie-list.streamlit.app)](https://kburkin-movie-list.streamlit.app/) with detailed log of movies that I have seen and generated personal recommendations tuned to my tastes. In the lower section of the dashboard you can find curious statistics about them.
+My personal film log and what to watch next: **[movie-list-tawny-alpha.vercel.app](https://movie-list-tawny-alpha.vercel.app)**
 
+- **Watched**: every film I've seen, with a 👍 for the ones I liked. Sort, filter and scroll through all of them.
+- **Recommendations**: two rows, refreshed when I ask for it. *For you* matches films up to 2023 to my taste. *New releases* finds films from 2024 on that are similar to ones I liked recently.
+- **Stats**: films per month, genres, decades and directors.
 
-## Data sources
-- Initially, I used the movies list, that I kept over years. The last version of that list was published on [google spreadsheets](https://docs.google.com/spreadsheets/d/1zDdGrNWN3QnSgB_7Tj-hoDe1mEKkivMk/edit?usp=sharing&ouid=106349676610417203719&rtpof=true&sd=true) until I moved the logs here.
-- I obtain additional movie credentials from [omdbapi.com](https://www.omdbapi.com/).
-- For recommending system I used  [MovieLens Dataset](https://grouplens.org/datasets/movielens/) - Free dataset with millions of ratings
+Anyone can browse. Only I can log in, add films with ⌘K, keep a watchlist and dismiss recommendations.
 
-## Features
-
-### 🎬 Movie Tracking
-- Detailed log of watched movies with ratings and metadata
-- Integration with OMDB and TMDB APIs for enriched movie data
-- Interactive dashboard with statistics and analytics
-
-### 🤖 AI-Powered Recommendations
-- **Collaborative filtering** recommendation system
-- Analyzes your last 6 months of viewing history
-- Generates 5 personalized movie recommendations
-
-## Technical Details
-
-### Architecture
+## How it works
 
 ```mermaid
-flowchart TD
-    subgraph sources["Data Sources"]
-        OMDB["OMDB API"]
-        TMDB["TMDB API"]
-        MovieLens["MovieLens Dataset\n(public ratings)"]
+flowchart LR
+    Browser --> Web["web/: Next.js on Vercel"]
+    Web --> DB[("Neon Postgres")]
+    Web --> TMDB["TMDB API: search, details, new releases"]
+    Web --> API["api/: FastAPI on Cloud Run"]
+    subgraph training["Train model (GitHub Actions, by hand)"]
+        ML["MovieLens ratings"] --> ALS["ml/: ALS training"]
     end
-
-    subgraph store["Data Store"]
-        MoviesDF["data/movies_df.parquet\n(personal watch log)"]
-        RecsOut["data/recommendations/*.json"]
-        Model["models/als_model.npz"]
-    end
-
-    subgraph reco["Recommendation Pipeline\nscripts/generate_recommendations.py"]
-        Map["Map watched movies to\nMovieLens IDs via IMDB ID"]
-        ColdStart["Build cold-start user vector"]
-        ALS["ALS matrix factorization\n(implicit lib)"]
-        Enrich["Enrich top-N with TMDB\n(poster, overview, genres)"]
-    end
-
-    subgraph app["Streamlit App (scripts/streamlit_app.py)"]
-        Dashboard["Dashboard\n
-            - movie logs
-            - recommendations 
-            - analytics
-            "]
-        AddMovie["Add-movie form"]
-    end
-
-    subgraph automation["Add-Movie Automation"]
-        Sync["scripts/github_sync.py\n(PyGithub)"]
-        Branch["New branch + commit"]
-        PR["Pull Request"]
-        CI["GitHub Actions\nPR Checks (lint, tests)"]
-    end
-
-    OMDB --> MoviesDF
-    TMDB --> Enrich
-    MovieLens --> Map
-
-    MoviesDF --> Map --> ColdStart --> ALS --> Model
-    ALS --> Enrich --> RecsOut
-
-    MoviesDF --> Dashboard
-    RecsOut --> Dashboard
-
-    AddMovie --> Sync --> Branch --> PR --> CI --> MoviesDF
+    ALS -- "model baked into the image" --> API
 ```
 
-### Recommendation Engine
+| Folder | What it is |
+| --- | --- |
+| [`web/`](web/README.md) | The site: Next.js, Tailwind, Drizzle, Better Auth |
+| `api/` | `rec_api`: a stateless service that ranks films for the *For you* row |
+| `ml/` | `movie_recs`: trains the model on MovieLens and holds the scoring code the API uses |
+| `docs/adr/`, `GLOSSARY.md` | Decisions and vocabulary |
+| `.scratch/site-revamp/` | The spec and the tickets it was built from |
 
-The system treats my logs as a user against the public [MovieLens dataset](https://grouplens.org/datasets/movielens/):
+**For you.** An ALS model ([`implicit`](https://github.com/benfred/implicit)) is trained on 32 million MovieLens ratings. On a refresh, the site sends the watched films to the API, which works out a taste profile from them and samples from the best matches. The API stores nothing.
 
-1. Watched movies (`data/movies_df.parquet`) are mapped to MovieLens `movieId`s via IMDB ID.
-2. A sparse confidence vector is built from your ratings (`liked` → implicit rating).
-3. An **ALS (Alternating Least Squares)** model, pretrained on MovieLens via the [`implicit`](https://github.com/benfred/implicit) library, scores candidate movies for that vector.
-4. The top-N results are enriched with poster, overview and genre data from TMDB before being saved to `data/recommendations/`.
+**New releases.** MovieLens ends in October 2023, so newer films come from TMDB's lists of films similar to the ones I liked recently.
 
-Retraining runs on a schedule (`scripts/scheduled_retrain.sh`) so recommendations stay fresh as new movies are logged.
+## Run it locally
 
-### Adding Movies via the App
-
-The Streamlit dashboard includes a password-protected "add movie" form. Submitting it:
-1. Calls `scripts/github_sync.py` (PyGithub) to commit the updated `movies_df.parquet` to a new branch.
-2. Opens a pull request against `main`.
-3. GitHub Actions (`.github/workflows/pr-checks.yml`) lints and checks formatting (`ruff`) and runs the test suite (`pytest`) on the PR.
-4. Once merged, Streamlit Cloud redeploys automatically with the new data.
-
-### Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| Data processing | Polars, Pandas |
-| Recommendation model | `implicit` (ALS), scikit-learn |
-| APIs | OMDB, TMDB |
-| Dashboard | Streamlit, Plotly |
-| Git automation | PyGithub |
-| CI | GitHub Actions (ruff, pytest) |
-| Package management | uv |
-
-### Development
-
-The project uses [uv](https://docs.astral.sh/uv/) for Python and dependencies (Python version pinned in `.python-version`).
+**The site** needs Node 24+, pnpm and a Neon database. See [`web/README.md`](web/README.md) for the variables, login and tests.
 
 ```bash
-uv sync                      # create .venv with app + dev dependencies
-uv sync --group notebooks    # also install Jupyter kernel support for notebooks/
-uv run streamlit run scripts/streamlit_app.py
-./scripts/lint.sh            # ruff lint, ruff format check, pytest with coverage (same as CI)
-./scripts/fix.sh             # apply ruff fixes and formatting
+cd web
+pnpm install
+cp .env.example .env.local   # then fill it in
+pnpm db:migrate
+pnpm dev
 ```
 
-Add a dependency with `uv add <package>` (or `uv add --dev <package>` for tooling); commit the updated `uv.lock`.
-
-## The new site (in progress)
-
-The Streamlit app is being replaced by a Next.js site in `web/` (see `web/README.md`) and a Python workspace member in `ml/` (package `movie_recs`). The plan lives in `.scratch/site-revamp/spec.md`.
-
-One-off import of the legacy film list into Neon (spec §13); it reads `web/.env.local` and `.env`:
+**The model and the API** need [uv](https://docs.astral.sh/uv/). Put `ratings.csv`, `links.csv` and `checksums.txt` from [ml-32m](https://grouplens.org/datasets/movielens/32m/) in `data/movielens/`, then:
 
 ```bash
 uv sync --all-packages --all-extras
-uv run --package movie-recs --extra migrate python ml/scripts/migrate_legacy.py --dry-run
-uv run --package movie-recs --extra migrate python ml/scripts/migrate_legacy.py
+uv run python -m movie_recs.training                  # writes models/ml-32m
+REC_API_SECRET=dev MODEL_DIR=models/ml-32m uv run uvicorn rec_api.app:app --port 8080
 ```
 
-Rows it can't match are printed as a manual-fix list; resolve them in `ml/scripts/legacy_fixes.csv` and run again.
+To use it from the local site, set `REC_API_URL=http://localhost:8080` and the same `REC_API_SECRET` in `web/.env.local`.
 
+**Checks**, the same as in CI:
+
+```bash
+./scripts/lint.sh                                     # Python: ruff and pytest
+./scripts/fix.sh                                      # Python: apply ruff's fixes
+cd web && pnpm lint && pnpm typecheck && pnpm test    # the site
+```
+
+## Workflows
+
+| Workflow | When | What it does |
+| --- | --- | --- |
+| `pr-checks.yml` | Every pull request | Lint and tests for Python and the site, a dependency audit, and a browser test against a throwaway database |
+| `train-model.yml` | By hand | Trains on MovieLens, publishes the model image, then deploys the API with it |
+| `deploy-api.yml` | API changes on `main`, after training, or by hand | Builds the API image, deploys it to Cloud Run and checks it |
+
+Vercel builds the site: a preview for each pull request, production from `main`. It also runs a daily job that keeps TMDB details fresh.
+
+## Free-tier setup
+
+Everything runs on free plans; the only card on file is Google's.
+
+| Service | Used for | Setup |
+| --- | --- | --- |
+| Vercel Hobby | The site and its daily job | Project with root `web/`; variables in [`web/.env.example`](web/.env.example) |
+| Neon Free | Postgres | A production and a dev branch, plus a separate empty project for the browser test |
+| Google Cloud Run and Artifact Registry | The API and its images | `./scripts/setup_gcp.sh` walks through it, with a $1 budget alert |
+| GitHub Actions | CI, training, deploys | Variables `GCP_*` and `NEON_E2E_PROJECT_ID`; secrets `REC_API_SECRET`, `TMDB_API_KEY`, `NEON_E2E_API_KEY` |
+| TMDB API | Search, details, posters | A free key for non-commercial use |
+
+## Credits
+
+This product uses the TMDB API but is not endorsed or certified by [TMDB](https://www.themoviedb.org/).
+
+Recommendations are trained on [MovieLens](https://grouplens.org/datasets/movielens/): F. Maxwell Harper and Joseph A. Konstan. 2015. The MovieLens Datasets: History and Context. *ACM Transactions on Interactive Intelligent Systems* 5, 4, Article 19.
+
+The first version of this project, a Streamlit app with its data files, is kept under the git tag `legacy/streamlit`.
