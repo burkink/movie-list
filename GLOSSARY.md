@@ -73,3 +73,17 @@ _Avoid_: Skip, later
 **Not interested**:
 A permanent **Dismissal**.
 _Avoid_: Never, block, ban
+
+## Plot search
+
+**Plot search**:
+Finding **Films** by describing their plot in plain English. Open to **Visitors** too. ⌘K stays "search": it finds titles and is for the **Owner** only.
+_Avoid_: RAG, semantic search
+
+**Plot match**:
+A **Film** returned by a **Plot search**. Unlike a **Recommendation**, it can be a **Watched film**.
+_Avoid_: Recommendation, hit
+
+**Plot index**:
+The **Films**, plots and vectors a **Plot search** runs against. Each monthly build makes a new version.
+_Avoid_: Vector store, database

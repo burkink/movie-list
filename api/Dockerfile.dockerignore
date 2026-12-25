@@ -6,4 +6,5 @@
 !api/src
 !ml/pyproject.toml
 !ml/src
+!search/pyproject.toml
 **/__pycache__

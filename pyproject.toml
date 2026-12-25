@@ -25,7 +25,7 @@ notebooks = [
 package = false
 
 [tool.uv.workspace]
-members = ["api", "ml"]
+members = ["api", "ml", "search"]
 
 [tool.ruff]
 line-length = 120
@@ -43,14 +43,14 @@ max-complexity = 10
 "__init__.py" = ["F401"]
 
 [tool.pytest.ini_options]
-testpaths = ["ml/tests", "api/tests"]
+testpaths = ["ml/tests", "api/tests", "search/tests"]
 python_files = "test_*.py"
 python_classes = "Test*"
 python_functions = "test_*"
 addopts = "-v --strict-markers --tb=short --disable-warnings"
 
 [tool.coverage.run]
-source = ["movie_recs", "rec_api"]
+source = ["movie_recs", "plot_search", "rec_api"]
 
 [tool.coverage.report]
 fail_under = 65

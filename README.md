@@ -27,6 +27,7 @@ flowchart LR
 | [`web/`](web/README.md) | The site: Next.js, Tailwind, Drizzle, Better Auth |
 | `api/` | `rec_api`: a stateless service that ranks films for the *For you* row |
 | `ml/` | `movie_recs`: trains the model on MovieLens and holds the scoring code the API uses |
+| `search/` | `plot_search`: builds the film catalogue for Plot search, which is not on the site yet ([spec](.scratch/plot-search/spec.md)) |
 | `docs/adr/`, `GLOSSARY.md` | Decisions and vocabulary |
 | `.scratch/site-revamp/` | The spec and the tickets it was built from |
 
