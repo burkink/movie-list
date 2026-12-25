@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { OverdueFilmsNote } from "@/components/overdue-films-note";
 import { Recommendations } from "@/components/recommendations";
 import { Section } from "@/components/section";
@@ -8,7 +10,6 @@ import { WatchlistSection } from "@/components/watchlist-section";
 import { getRecRow } from "@/lib/recs";
 import { getRecentWatched, getWatchedCount } from "@/lib/watched";
 
-// Placeholder copy: the Owner writes the real Hero and About text.
 export default async function Home() {
   const [watchedCount, recent, forYou, newReleases] = await Promise.all([
     getWatchedCount(),
@@ -27,7 +28,8 @@ export default async function Home() {
             Films I&rsquo;ve watched, and <em className="text-muted">what to watch next</em>.
           </h1>
           <p className="mt-8 max-w-xl text-lg text-muted">
-            Placeholder intro. A few sentences about why this list exists and how the recommendations are made.
+            For years I&rsquo;ve kept a list of the films I watch. This is that list, with a 👍 on the ones I liked and
+            recommendations based on it.
           </p>
         </section>
 
@@ -47,7 +49,24 @@ export default async function Home() {
         </Section>
 
         <Section id="about" title={<>About</>}>
-          <p className="max-w-xl">Placeholder bio. Who I am and how I pick films.</p>
+          <div className="max-w-xl space-y-4">
+            <p>
+              This is a pet project. It began as a spreadsheet of films I&rsquo;d seen and slowly turned into a site.
+            </p>
+            <p>
+              I watch a bit of everything, from silent films to new releases, but mostly drama and comedy. The directors
+              I&rsquo;ve watched most are Martin Scorsese, the Coen brothers, Quentin Tarantino and Hayao Miyazaki. About one
+              film in three gets a 👍. The rest of the numbers are on the{" "}
+              <Link href="/stats" className="text-foreground underline underline-offset-4">
+                stats page
+              </Link>
+              .
+            </p>
+            <p>
+              The recommendations grow out of the same list. One row compares my taste with millions of ratings from
+              MovieLens. The other looks for newer films similar to the ones I liked recently.
+            </p>
+          </div>
         </Section>
       </main>
 
