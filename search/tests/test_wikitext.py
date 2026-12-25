@@ -1,5 +1,5 @@
 import pytest
-from plot_search.build.wikitext import extract_plot, plain_text
+from plot_search.build.wikitext import extract_categories, extract_plot, plain_text
 
 ARTICLE = """{{Infobox film|name=Heat}}
 '''''Heat''''' is a film.<ref>{{cite web|title=== Plot ==}}</ref>
@@ -70,3 +70,9 @@ def test_no_plot_section(source):
 )
 def test_plain_text(source, expected):
     assert plain_text(source) == expected
+
+
+def test_categories():
+    source = "Text [[:Category:Linked]] <!-- [[Category:Old]] -->\n[[Category:Films about time_loops]]\n[[category: 1995 films |Heat]]"
+    source += "[[Category:1995 films]]"
+    assert extract_categories(source) == ["Films about time loops", "1995 films"]

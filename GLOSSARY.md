@@ -85,5 +85,5 @@ A **Film** returned by a **Plot search**. Unlike a **Recommendation**, it can be
 _Avoid_: Recommendation, hit
 
 **Plot index**:
-The **Films**, plots and vectors a **Plot search** runs against. Each monthly build makes a new version.
+The **Films**, plots, themes and vectors a **Plot search** runs against. Each monthly build makes a new version.
 _Avoid_: Vector store, database

@@ -3,10 +3,15 @@ name = "plot-search"
 version = "0.1.0"
 description = "Plot search for the Movie List site: the film catalogue and its index"
 requires-python = ">=3.12"
-dependencies = []
+# Searching (plot_search.index) runs in the API, so these stay few: no torch, no vector database.
+dependencies = [
+    "numpy>=2.3.2",
+    "onnxruntime>=1.23.0",
+    "tokenizers>=1.0.0",
+]
 
 [project.optional-dependencies]
-# Building the catalogue (plot_search.build). Kept out of the API image.
+# Building the catalogue and the index (plot_search.build). Kept out of the API image.
 build = [
     "httpx>=0.28.0",
     "mwparserfromhell>=0.6.6",
