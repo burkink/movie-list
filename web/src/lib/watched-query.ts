@@ -34,7 +34,7 @@ type SortKey = { expr: SQL; dir: "asc" | "desc"; type: KeyType; nullable: boolea
 const lowerTitle = sql`lower(${films.title})`;
 
 const SORT_KEYS: Record<WatchedSort, SortKey[]> = {
-  // Watch date newest first, undated films last, then creation time (legacy order), then id.
+  // Watch date newest first, undated films last, then creation time, then id.
   recent: [
     { expr: sql`${userFilms.watchedOn}`, dir: "desc", type: "date", nullable: true },
     { expr: sql`${userFilms.createdAt}`, dir: "desc", type: "timestamptz", nullable: false },

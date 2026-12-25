@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
+
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 /**
  * A native modal <dialog> for the Owner's tools: top layer, focus trap and Escape for free.
@@ -17,13 +19,7 @@ export function OwnerDialog({
   placement?: "center" | "top";
   children: ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => el?.close();
-  }, []);
+  const dialog = useModalDialog();
 
   return (
     <dialog

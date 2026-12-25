@@ -321,7 +321,7 @@ function RecommendationCard({
         </figure>
       </Link>
       {onAct ? (
-        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+        <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
           <CardButton label={`Save ${film.title} to the Watchlist`} onClick={() => onAct(film, "save")} strong>
             Save
           </CardButton>
@@ -356,7 +356,7 @@ function CardButton({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className={`${strong ? "text-foreground" : "text-muted"} underline-offset-4 hover:text-foreground hover:underline`}
+      className={`${strong ? "text-foreground" : "text-muted"} min-h-6 underline-offset-4 hover:text-foreground hover:underline`}
     >
       {children}
     </button>
@@ -408,7 +408,7 @@ function DismissedDrawer({ onClose, onEnded }: { onClose: () => void; onEnded: (
           again.
         </p>
         {error ? (
-          <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400">
             {error}
           </p>
         ) : null}

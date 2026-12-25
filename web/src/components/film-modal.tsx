@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
+
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 /**
  * A Film page opened over the current page (an intercepted route). A native <dialog> gives
@@ -10,16 +12,9 @@ import { useEffect, useRef, type ReactNode } from "react";
  */
 export function FilmModal({ labelledBy, children }: { labelledBy: string; children: ReactNode }) {
   const router = useRouter();
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  // Open on show, close on hide. Next keeps a route it navigates away from mounted but hidden
-  // (React Activity), which runs this cleanup; without close() the hidden dialog would stay
-  // modal and keep the page underneath from scrolling. Forward navigation shows it again.
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => el?.close();
-  }, []);
+  // Next keeps a route it navigates away from mounted but hidden (React Activity). That closes the
+  // dialog too, or it would stay modal and keep the page underneath from scrolling.
+  const dialog = useModalDialog();
 
   return (
     <dialog

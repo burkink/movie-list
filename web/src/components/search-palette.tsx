@@ -107,7 +107,7 @@ export function SearchPalette({
   }, [query]);
 
   useEffect(() => {
-    document.getElementById(`${id}-option-${active}`)?.scrollIntoView({ block: "nearest" });
+    document.getElementById(`${id}-row-${active}`)?.scrollIntoView({ block: "nearest" });
   }, [active, id]);
 
   function choose(result: SearchResult | undefined) {
@@ -168,8 +168,9 @@ export function SearchPalette({
               role="combobox"
               aria-label="Search TMDB by title"
               aria-expanded={results.length > 0}
+              aria-haspopup="grid"
               aria-controls={`${id}-results`}
-              aria-activedescendant={results.length > 0 ? `${id}-option-${active}` : undefined}
+              aria-activedescendant={results.length > 0 ? `${id}-row-${active}` : undefined}
               aria-autocomplete="list"
               placeholder="Search films…"
               value={query}
@@ -192,24 +193,30 @@ export function SearchPalette({
             {searching ? <span className="shrink-0 text-xs text-muted">Searching…</span> : null}
           </div>
 
-          <ul id={`${id}-results`} role="listbox" aria-label="Results" className="max-h-[55vh] overflow-y-auto p-2">
+          {/* A grid, not a listbox: a listbox option may not contain a button. */}
+          <div id={`${id}-results`} role="grid" aria-label="Results" className="max-h-[55vh] overflow-y-auto p-2">
             {results.map((result, i) => (
-              <li
+              <div
                 key={result.tmdbId}
-                id={`${id}-option-${i}`}
-                role="option"
+                id={`${id}-row-${i}`}
+                role="row"
                 aria-selected={i === active}
                 onClick={() => choose(result)}
                 onMouseMove={() => setActive(i)}
                 className={`flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 ${i === active ? "bg-surface" : ""}`}
               >
-                <Thumb film={result} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm text-foreground">{result.title}</span>
-                  <span className="text-xs text-muted">{result.year ?? "Year unknown"}</span>
+                <span role="gridcell" className="flex min-w-0 flex-1 items-center gap-3">
+                  <Thumb film={result} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm text-foreground">{result.title}</span>
+                    <span className="text-xs text-muted">{result.year ?? "Year unknown"}</span>
+                  </span>
+                  <Badge result={result} />
                 </span>
-                <Badge result={result} />
-                <span className="flex shrink-0 flex-col items-end gap-1 text-xs sm:flex-row sm:items-center sm:gap-3">
+                <span
+                  role="gridcell"
+                  className="flex shrink-0 flex-col items-end gap-1 text-xs sm:flex-row sm:items-center sm:gap-3"
+                >
                   <span className={i === active ? "text-foreground" : "text-muted"}>
                     {result.status?.status === "watched" ? "Edit" : "Mark watched"}
                   </span>
@@ -230,11 +237,11 @@ export function SearchPalette({
                     </button>
                   ) : null}
                 </span>
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
           {error && results.length > 0 ? (
-            <p role="alert" className="px-5 pb-3 text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="px-5 pb-3 text-sm text-red-700 dark:text-red-400">
               {error}
             </p>
           ) : null}

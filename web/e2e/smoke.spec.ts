@@ -15,7 +15,7 @@ test("the Owner logs in, adds a film from search and refreshes the recommendatio
     await expect(watched).toContainText("6 films so far");
     await page.keyboard.press("ControlOrMeta+k");
     await page.getByRole("combobox", { name: "Search TMDB by title" }).fill("The Matrix");
-    await page.getByRole("option", { name: /^The Matrix\s*1999/ }).click();
+    await page.getByRole("row", { name: /^The Matrix\s*1999/ }).click();
     const form = page.getByRole("dialog");
     await form.getByLabel("Liked it").check();
     await form.getByRole("button", { name: "Add to Watched" }).click();
@@ -25,6 +25,16 @@ test("the Owner logs in, adds a film from search and refreshes the recommendatio
   await test.step("see it first in Watched", async () => {
     await expect(watched).toContainText("7 films so far");
     await expect(watched.getByRole("listitem").first().getByRole("link")).toHaveAttribute("href", "/film/603");
+  });
+
+  await test.step("closing a film gives the keyboard focus back to its card", async () => {
+    const card = watched.getByRole("link", { name: /The Matrix/ });
+    await card.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog").getByRole("heading", { name: "The Matrix" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(card).toBeFocused();
   });
 
   await test.step("refresh both rows", async () => {

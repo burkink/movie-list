@@ -4,12 +4,12 @@
 
 **Blocked by:** 08: ⌘K search and add / edit / remove a Watched film; 11: New-releases row and Refresh
 
-**Status:** in review; the Neon test project and its key are still to be added on GitHub
+**Status:** resolved
 
 - [x] Login uses a test-only credentials method that exists only when `E2E_AUTH=1`. That variable is never set on Vercel, and a test asserts the method is unavailable without it.
-- [ ] The CI job creates a Neon branch, runs the migrations, seeds a few Watched films, runs the test, and deletes the branch even when the test fails.
+- [x] The CI job creates a Neon branch, runs the migrations, seeds a few Watched films, runs the test, and deletes the branch even when the test fails.
 - [x] TMDB is called for real with a CI secret. The test picks a stable, well-known Film.
-- [ ] The test runs in a few minutes, and a failure uploads the Playwright trace.
+- [x] The test runs in a few minutes, and a failure uploads the Playwright trace.
 
 ## Comments
 
@@ -21,3 +21,5 @@
 - **The password login** is off unless `E2E_AUTH=1`, and always off when `VERCEL` is set. `auth.test.ts` checks this against the real Better Auth handler, and that nobody can sign up.
 - Uses the Chrome already on GitHub's Ubuntu image, so there is no browser to download.
 - Run locally against a stand-in for Neon's HTTP API (not in the repo): passes in about 25 s, and fails as it should with the login off or a wrong TMDB key.
+
+**Resolved (2026-12-25).** Merged in PR #95. The CI job passed against real Neon in 46 s: branch created, migrated, seeded, tested and deleted, with no database address or Neon key in the log. The trace upload and the cleanup after a *failed* browser test are set up (`if: failure()` / `if: always()`) but have not happened in CI yet.

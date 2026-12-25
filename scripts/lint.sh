@@ -19,7 +19,7 @@ uv run ruff format --check .
 
 echo ""
 echo "3️⃣  Running tests..."
-uv run pytest --cov=scripts --cov-report=term-missing
+uv run --all-packages --all-extras pytest --cov --cov-report=term-missing
 
 echo ""
 echo "════════════════════════════════════════════"

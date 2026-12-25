@@ -200,22 +200,9 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-# Streamlit
-.streamlit/secrets.toml
-
-# Data (keep base parquet)
-data/recommendations/*.json
-data/recommendations/*.parquet
-data/movielens/*.zip
-data/movielens/*.csv
-data/movielens/*.txt
-data/movies**
-
-# Models
-models/*.pkl
-models/*.npz
-models/*.npy
-models/*/
+# Local leftovers of the old app: datasets and trained models
+/data/
+/models/
 
 # Logs
 logs/
@@ -224,12 +211,8 @@ logs/
 # Claude Code
 .claude/
 
-# Keep structure
-!data/recommendations/.gitkeep
-!models/.gitkeep
-!logs/.gitkeep
 # Python ignores lib/ above; the web app keeps code in src/lib
 !web/src/lib/
 
-# ml legacy import: cached TMDB responses
+# Cached TMDB responses of the old import script
 ml/.cache/

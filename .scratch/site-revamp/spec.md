@@ -84,7 +84,7 @@ flowchart LR
 | --- | --- | --- |
 | `web/`: Next.js on Vercel | Renders every page. Owns all reads and writes. Runs the Better Auth login. Calls TMDB for search, film details and the **New-releases row**. Calls the API for the **For-you row**. | Neon, TMDB, API |
 | `api/`: FastAPI on Cloud Run | Given watched IMDb IDs, **Liked** flags and exclusions, computes the **Taste profile** against the item factors and returns a ranked, sampled list. No database, no TMDB. | nothing |
-| `ml/`: Python package + training workflow | Trains ALS on ml-32m, exports item factors plus the MovieLens ID ↔ IMDb/TMDB ID map, and builds the model image. Also holds the one-off legacy migration script. | MovieLens, Neon (migration only), TMDB (migration only) |
+| `ml/`: Python package + training workflow | Trains ALS on ml-32m, exports item factors plus the MovieLens ID ↔ IMDb/TMDB ID map, and builds the model image. | MovieLens |
 | Neon Postgres | The source of truth for **Films**, **Watched films**, the **Watchlist**, **Dismissals** and **Batches** | |
 | GitHub Actions | CI on PRs, the manual training workflow, and API deploys | Artifact Registry, Cloud Run |
 
@@ -420,17 +420,16 @@ The Streamlit-era secrets (`APP_PASSWORD`, `GITHUB_TOKEN`, `OMDB_API_KEY`) are r
 ├── web/                  # Next.js (pnpm), Tailwind, Better Auth, Drizzle ORM + drizzle-kit migrations
 ├── api/                  # package `rec_api`: FastAPI app; depends on ml (workspace) for the scoring module
 │   └── Dockerfile
-├── ml/                   # package `movie_recs`: training, export, numpy fold-in + sampling,
-│   │                     #   legacy migration script
+├── ml/                   # package `movie_recs`: training, export, numpy fold-in + sampling
 │   └── Dockerfile.model
-└── .github/workflows/    # ci.yml, train-model.yml, deploy-api.yml
+└── .github/workflows/    # pr-checks.yml, train-model.yml, deploy-api.yml
 ```
 
 - **Python**: 3.12, uv workspace, ruff (lint + format, replacing flake8 + isort), pytest with the 65% coverage gate kept.
   - `movie_recs` keeps scoring (`movie_recs.scoring`, numpy only) separate from training (`movie_recs.training`, which needs the `train` extra: `implicit`, `polars`, `scipy`), so the API image installs only numpy on top of FastAPI.
 - **Web**: pnpm, TypeScript strict, ESLint, Vitest, Playwright.
   - Drizzle ORM with the Neon serverless driver. Schema migrations live in `web/drizzle/`, and the SQL in §6.1 is their source.
-- **CI** (`ci.yml`, on PRs):
+- **CI** (`pr-checks.yml`, on PRs):
   - web: lint, typecheck, Vitest
   - python: `uv sync --locked`, `ruff check`, `ruff format --check`, pytest + coverage
   - e2e: Playwright smoke against `next start`, using a throwaway branch of a separate, empty Neon project and a test-only password login enabled by `E2E_AUTH=1`, which is never set on Vercel and is ignored there. TMDB is real; a small stand-in plays the recommendations API
@@ -459,7 +458,7 @@ A one-off script, `ml/scripts/migrate_legacy.py`, run locally against Neon:
 5. `imdb_rating` and `box_office` are dropped. `vote_average`, `revenue` and `runtime` come from TMDB.
 6. Recommendation history starts empty. `recommended_history.json` is not imported.
 
-The script is idempotent (upserts), so it is run once during development and again for the final load at cutover.
+The script is idempotent (upserts). It was run on dev and production on 2026-12-17. At cutover a read-only comparison showed that another run would change nothing, so it was removed with the rest of the old app; it is kept under the tag `legacy/streamlit`.
 
 ## 14. Delivery plan
 

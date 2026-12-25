@@ -59,7 +59,7 @@ export function EditWatchedDialog({
               Remove <strong>{shown.title}</strong> from Watched? Your verdict, date and comment are deleted.
             </p>
             {error ? (
-              <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+              <p role="alert" className="text-sm text-red-700 dark:text-red-400">
                 {error}
               </p>
             ) : null}
@@ -101,14 +101,14 @@ export function EditWatchedDialog({
                   setError(null);
                   setConfirming(true);
                 }}
-                className="rounded-full px-3 py-2 text-sm text-red-600 hover:underline dark:text-red-400"
+                className="rounded-full px-3 py-2 text-sm text-red-700 hover:underline dark:text-red-400"
               >
                 Remove…
               </button>
             }
           />
         ) : error ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
             {error}
           </p>
         ) : (

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-# Confidence weights for the Owner's Watched films, as in the legacy model.
+# Confidence weights for the Owner's Watched films.
 LIKED_CONFIDENCE = 4.5
 WATCHED_CONFIDENCE = 3.0
 
