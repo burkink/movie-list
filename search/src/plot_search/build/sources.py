@@ -12,12 +12,11 @@ from dataclasses import dataclass
 from plot_search.build.fetch import Cache, Fetcher, FetchError
 from plot_search.build.rules import Candidate
 from plot_search.build.settings import FORMER_COUNTRIES, MIN_WIKIPEDIA_LANGUAGES
-from plot_search.build.wikitext import extract_plot
+from plot_search.build.wikitext import extract_categories, extract_plot
 
 WIKIDATA = "https://query.wikidata.org/sparql"
 WIKIPEDIA = "https://en.wikipedia.org/w/api.php"
 ENTITY = "http://www.wikidata.org/entity/"
-PLOT_VERSION = 1  # raise when extract_plot changes, so cached plots are read again
 
 # Each query starts from a small set and joins in the written order. Left to itself, Wikidata picks slow plans.
 AS_WRITTEN = 'hint:Query hint:optimizer "None".'
@@ -27,7 +26,7 @@ FILMS_BY_SITELINKS = f"""SELECT DISTINCT ?f ?name WHERE {{{{ {AS_WRITTEN} VALUES
 FILMS_BY_TMDB_ID = f"""SELECT DISTINCT ?f ?name WHERE {{{{ {AS_WRITTEN} VALUES ?t {{{{ {{values}} }}}}
  ?f wdt:P4947 ?t. ?f wdt:P345 ?i. {ARTICLE} }}}}"""
 FACTS = """SELECT ?f ?p ?v WHERE {{ VALUES ?f {{ {values} }}
- VALUES ?p {{ wdt:P4947 wdt:P345 wdt:P495 wdt:P364 wdt:P136 wdt:P577 }} ?f ?p ?v. }}"""
+ VALUES ?p {{ wdt:P4947 wdt:P345 wdt:P495 wdt:P364 wdt:P136 wdt:P31 wdt:P577 }} ?f ?p ?v. }}"""
 SITES = f"""SELECT ?f ?w WHERE {{{{ {AS_WRITTEN} VALUES ?f {{{{ {{values}} }}}} ?a schema:about ?f. ?a schema:isPartOf ?w. }}}}"""
 NAMES = """SELECT ?f ?iso ?lang ?label WHERE {{ VALUES ?f {{ {values} }}
  OPTIONAL {{ ?f wdt:P297 ?iso }} OPTIONAL {{ ?f wdt:P218 ?lang }}
@@ -90,7 +89,7 @@ class Wikidata:
         for row in self._all("languages", SITES, batches(items, 250)):
             if row["w"].endswith(".wikipedia.org/"):
                 languages[row["f"]].add(row["w"])
-        names = self._names({v for f in facts.values() for p in ("P495", "P364", "P136") for v in f[p]})
+        names = self._names({v for f in facts.values() for p in ("P495", "P364", "P136", "P31") for v in f[p]})
         films = (_candidate(item, articles[item], facts[item], len(languages[item]), names) for item in ids)
         return [film for film in films if film]
 
@@ -122,7 +121,8 @@ def _candidate(
         year=min(years) if years else None,
         countries=tuple(sorted(countries | set(named("P495", "iso")))),
         languages=named("P364", "lang"),
-        genres=named("P136", "label"),
+        # Most animated films are only marked as such by their type (P31), not their genre.
+        genres=tuple(sorted({*named("P136", "label"), *named("P31", "label")} - {"film"})),
         wikipedia_languages=languages,
     )
 
@@ -131,6 +131,7 @@ def _candidate(
 class Article:
     revision: int
     plot: str
+    categories: list[str]
 
 
 class Wikipedia:
@@ -148,21 +149,23 @@ class Wikipedia:
         found: dict[str, Article] = {}
         missing: list[str] = []
         for title in sorted(set(titles)):
-            cached = self._cache.get(_plot_key(title))
+            cached = self._cache.get(_article_key(title))
             if cached is None:
                 missing.append(title)
             else:
-                found[title] = Article(*cached)
+                found[title] = _article(*cached)
         self._log(f"  plots: {len(found):,} from the last run, {len(missing):,} to read")
         for done, batch in enumerate(batches(missing, self.BATCH), 1):
             read = self._read(batch)
-            self._cache.put_many({_plot_key(title): [a.revision, a.plot] for title, a in read.items()})
-            found |= read
+            # The whole source is kept, so a change to what is taken from it doesn't need another hour of reading.
+            self._cache.put_many({_article_key(title): source for title, source in read.items()})
+            found |= {title: _article(*source) for title, source in read.items()}
             if done % 20 == 0 or done * self.BATCH >= len(missing):
                 self._log(f"  plots: read {min(done * self.BATCH, len(missing)):,} of {len(missing):,}")
         return found
 
-    def _read(self, titles: Sequence[str]) -> dict[str, Article]:
+    def _read(self, titles: Sequence[str]) -> dict[str, tuple[int, str]]:
+        """Title → revision and source."""
         params = {
             "action": "query",
             "prop": "revisions",
@@ -174,7 +177,7 @@ class Wikipedia:
             "titles": "|".join(titles),
         }
         original = {title: title for title in titles}
-        read: dict[str, Article] = {}
+        read: dict[str, tuple[int, str]] = {}
         more: dict[str, str] = {}
         while True:  # a very large answer comes in parts
             answer = self._fetcher.json("POST", WIKIPEDIA, data=params | more)
@@ -184,15 +187,19 @@ class Wikipedia:
             for page in answer["query"]["pages"]:
                 if page.get("revisions"):
                     revision = page["revisions"][0]
-                    plot = extract_plot(revision["slots"]["main"].get("content", ""))
-                    read[original[page["title"]]] = Article(revision["revid"], plot)
+                    source = revision["slots"]["main"].get("content", "")
+                    read[original[page["title"]]] = (revision["revid"], source)
             if "continue" not in answer:
                 return read
             more = answer["continue"]
 
 
-def _plot_key(title: str) -> str:
-    return f"plot:{PLOT_VERSION}:{title}"
+def _article(revision: int, source: str) -> Article:
+    return Article(revision, extract_plot(source), extract_categories(source))
+
+
+def _article_key(title: str) -> str:
+    return f"article:{title}"
 
 
 def watched_tmdb_ids(fetcher: Fetcher, site: str) -> frozenset[int]:

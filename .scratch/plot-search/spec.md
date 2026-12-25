@@ -1,6 +1,6 @@
 # Spec: Plot search
 
-Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Ticket 01 is built and in review; nothing is on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
+Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Ticket 01 is done and ticket 02 is in review; nothing is on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
 
 ## 1. Goals and non-goals
 
@@ -38,7 +38,7 @@ To add to `GLOSSARY.md` when building starts:
 
 - **Plot search**: finding **Films** by describing their plot. Open to everyone. _Avoid_: RAG, semantic search. ⌘K stays "search": it finds titles and is for the Owner only.
 - **Plot match**: a **Film** returned by a **Plot search**. Unlike a **Recommendation**, it may be a **Watched film**. _Avoid_: Recommendation, hit.
-- **Plot index**: the films, plots and vectors a **Plot search** runs against. Each monthly build makes a new version.
+- **Plot index**: the films, plots, themes and vectors a **Plot search** runs against. Each monthly build makes a new version.
 
 ## 4. Decisions
 
@@ -67,7 +67,7 @@ A film is in the index when all of these hold:
 - It has Wikipedia articles in at least 10 languages, or it is a **Watched film**.
 - It is not from an excluded country. This applies to Watched films too.
 
-Title, year, genres, countries and original languages come from Wikidata. **No TMDB content goes into the index, the ranking or the Gemini prompt**, which keeps the site inside the rules in the [site spec §15](../site-revamp/spec.md); only TMDB IDs are used, to show the right film.
+Title, year, genres, countries and original languages come from Wikidata, categories from the Wikipedia article. **No TMDB content goes into the index, the ranking or the Gemini prompt**, which keeps the site inside the rules in the [site spec §15](../site-revamp/spec.md); only TMDB IDs are used, to show the right film.
 
 **Excluded countries** (Owner's choice, 2026-12-25): India, China, every African country (Egypt included) and every South American country. They are listed by country code in the build's settings, not looked up by continent: Wikidata also places France in both continents because of its overseas regions. British India counts as India. Hong Kong, Taiwan, Mexico, Central America and the Caribbean are not excluded.
 
@@ -91,8 +91,9 @@ The build reads Watched films from the site's public `/api/watched`. It does not
 ### 5.2 How plots are indexed
 
 - Each plot is split into overlapping passages that fit the embedding model, each starting with the title and year.
-- Each passage gets a vector (int8). The same text also goes into a keyword index (SQLite FTS5).
-- The embedding model is a small open one that runs on CPU. The candidates are `bge-small-en-v1.5` (34 MB) and `bge-base-en-v1.5` (110 MB), both quantized. The test searches (§9) decide; on a near tie, the small one wins.
+- Each film also gets **themes**, taken from its Wikipedia categories: "about time loops", "set around New Year", "with unreliable narrators". A plot says what happens, but rarely what kind of film it is, and without themes only 46% of the expected test films were found. Categories about studios, awards, years and crew are dropped.
+- Each passage and each theme gets a vector (int8). Plots and themes also go into a keyword index (SQLite FTS5).
+- The embedding model is a small open one that runs on CPU. The candidates are `bge-small-en-v1.5` (34 MB) and `bge-base-en-v1.5` (110 MB), both quantized. The test searches (§9) decide; on a near tie, the small one wins. **Chosen: the small one** ([ticket 02](issues/02-plot-index-and-test-searches.md)).
 
 ### 5.3 Where it lives
 
@@ -130,7 +131,7 @@ sequenceDiagram
 
 1. **Validate.** The description is 3–300 characters. Requests from other sites are refused, as in `/api/refresh`.
 2. **Check the limits** (§7).
-3. **Find candidates** (API). Apply the filters, search by meaning and by keyword, and merge the two rankings. A film scores by its best passages. Multiply by the popularity boost, based on the number of Wikipedia languages, unless "Hidden gems" is on. Return the top 30.
+3. **Find candidates** (API). Apply the filters. A film's score adds up how well its best passage, its three best themes and its keywords fit, plus a popularity boost based on the number of Wikipedia languages, unless "Hidden gems" is on. Adding scores beat merging ranked lists on the tuning searches. Return the top 30.
 4. **Get film details** (site). Films the site doesn't have are fetched from TMDB and stored in `films`, because film pages, Save and Dismissals all need that row. A film TMDB no longer has is dropped.
 5. **Rank and explain** (Gemini). One streamed call picks the 15 best and gives one or two sentences on why each fits. Gemini returns candidate numbers, not titles; the site ignores unknown or repeated ones.
 6. **Fill the gaps.** If Gemini fails, is slow or stops early, the remaining places go to the next best candidates, each with its best-matching plot passage instead of a reason.
@@ -196,7 +197,7 @@ The Owner accepted these searches on 2026-12-25. They live in the repo and can g
 - **Results:** the number of searches with an expected film in the 15. Proposed bar: 14 of 16.
 - The draft app is measured first, as the baseline.
 - Broad searches have many good answers, so the Owner also reads the full results of a few before launch.
-- 16 searches are few, so tuning is kept to a handful of settings: the boost, the merge and the passage length.
+- 16 searches are few, so settings are never chosen on them. A separate set of tuning searches in the same file is for that: 30 specific ones and 20 about mood and theme.
 
 ## 10. Build order
 

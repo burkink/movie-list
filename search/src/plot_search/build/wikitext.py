@@ -1,4 +1,4 @@
-"""Getting a film's plot out of its Wikipedia article's source."""
+"""Getting a film's plot and categories out of its Wikipedia article's source."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import mwparserfromhell
 from mwparserfromhell.nodes import Tag, Template, Wikilink
 
 HEADING = re.compile(r"^(={2,6})\s*(.+?)\s*\1\s*$", re.MULTILINE)
+CATEGORY = re.compile(r"\[\[\s*category\s*:\s*([^\]|]+?)\s*(?:\|[^\]]*)?\]\]", re.IGNORECASE)
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 PLOT_HEADINGS = (
     "plot",
@@ -120,3 +121,8 @@ def extract_plot(source: str) -> str:
         if heading in sections and (plot := plain_text(sections[heading])):
             return plot
     return ""
+
+
+def extract_categories(source: str) -> list[str]:
+    """The categories written in the article, without those its templates add."""
+    return list(dict.fromkeys(name.replace("_", " ") for name in CATEGORY.findall(COMMENT.sub("", source))))

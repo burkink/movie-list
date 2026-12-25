@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in review
+**Status:** resolved
 
 - [x] A new uv workspace member holds the build code, with its dependencies kept out of the API image.
 - [x] Each film has its TMDB ID, IMDb ID, title, earliest release year, genres, countries, original languages, number of Wikipedia languages, plot, and article link and revision. Films are identified by TMDB ID, never by title. No field comes from TMDB.
@@ -45,3 +45,5 @@ It writes `catalogue.jsonl` and `catalogue.json` to `data/plot-search/`, which g
 - **`api/Dockerfile`** now copies `search/pyproject.toml`. Without it the API image no longer builds, because the lock file lists every workspace member. Checked by running its install step both ways; the full image wasn't built.
 
 103 Python tests pass, 57 of them new.
+
+**Changed in ticket 02 (2026-12-25):** each film also has its Wikipedia categories, and its type from Wikidata counts as a genre. Without the type, only 295 films were marked as animation; now 1,495 are. The cache keeps whole articles, so a change to what is read from them no longer needs another hour. The catalogue has 21,505 films, and 686 of 705 Watched films.

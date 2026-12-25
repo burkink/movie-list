@@ -60,7 +60,7 @@ def add_plots(selection: Selection, articles: dict[str, Article], watched: froze
     """The catalogue's rows: the selected films whose article has a long enough plot."""
     rows = []
     for film in selection.kept:
-        article = articles.get(film.article, Article(0, ""))
+        article = articles.get(film.article, Article(0, "", []))
         reason = plot_rule(article.plot)
         if reason:
             selection.drop(film, reason, watched)
@@ -77,6 +77,7 @@ def add_plots(selection: Selection, articles: dict[str, Article], watched: froze
                 "wikipedia_languages": film.wikipedia_languages,
                 "article": film.article,
                 "revision": article.revision,
+                "categories": article.categories,
                 "plot": article.plot,
             }
         )

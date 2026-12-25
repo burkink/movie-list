@@ -36,6 +36,8 @@ NAMES = {
     "Q1568": {"lang": "hi", "label": "Hindi"},
     "Q5146": {"lang": "pt", "label": "Portuguese"},
     "Q959790": {"label": "crime film"},
+    "Q11424": {"label": "film"},
+    "Q202866": {"label": "animated film"},
 }
 ENTITY = "http://www.wikidata.org/entity/"
 
@@ -52,7 +54,11 @@ def wikidata_rows(query):
         for i in asked:
             _, tmdb, countries, languages, _, _ = FILMS[i]
             facts = {"P4947": [tmdb], "P345": [f"tt000{tmdb}"], "P495": countries, "P364": languages}
-            facts |= {"P136": ["Q959790"], "P577": ["1996-02-01T00:00:00Z", "1995-12-15T00:00:00Z"]}
+            facts |= {
+                "P136": ["Q959790"],
+                "P31": ["Q11424", "Q202866"],
+                "P577": ["1996-02-01T00:00:00Z", "1995-12-15T00:00:00Z"],
+            }
             rows += [
                 {
                     "f": ENTITY + i,
@@ -94,6 +100,7 @@ class Internet:
         for n, title in enumerate(titles):
             plot = next(f[5] for f in FILMS.values() if f[0] == title)
             source = "Intro" + (f"\n== Plot ==\n{plot}\n== Cast ==\n" if plot else "")
+            source += "[[Category:1995 films]][[Category:American heist films| Heat]]"
             revision = {"revid": 100 + n, "slots": {"main": {"content": source}}}
             pages.append({"title": title} | ({"revisions": [revision]} if (n % 2 == 1) == second else {}))
         more = {} if second else {"continue": {"rvcontinue": "1|2", "continue": "||"}}
@@ -149,11 +156,12 @@ def test_a_row_has_everything_the_index_needs(run):
         "imdb_id": "tt000949",
         "title": "Heat",
         "year": 1995,
-        "genres": ("crime film",),
+        "genres": ("animated film", "crime film"),
         "countries": ("US",),
         "languages": ("en",),
         "wikipedia_languages": 50,  # Wikiquote isn't counted
         "article": "Heat (1995 film)",
+        "categories": ["1995 films", "American heist films"],
         "plot": LONG,
     }
 
