@@ -1,6 +1,6 @@
 # Spec: Plot search
 
-Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Ticket 01 is done and ticket 02 is in review; nothing is on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
+Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Tickets 01 and 02 are done and ticket 03 is in review; nothing is on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
 
 ## 1. Goals and non-goals
 

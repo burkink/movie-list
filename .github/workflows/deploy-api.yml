@@ -9,6 +9,9 @@ on:
     - "api/**"
     - "ml/pyproject.toml"
     - "ml/src/movie_recs/scoring.py"
+    - "search/pyproject.toml"
+    - "search/src/plot_search/embedding.py"
+    - "search/src/plot_search/index.py"
     - "uv.lock"
     - ".github/workflows/deploy-api.yml"
   workflow_call:

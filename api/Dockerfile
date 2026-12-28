@@ -16,6 +16,7 @@ COPY search/pyproject.toml search/
 RUN uv sync --locked --no-dev --package rec-api --no-install-workspace
 COPY api/src api/src
 COPY ml/src ml/src
+COPY search/src search/src
 RUN uv sync --locked --no-dev --package rec-api --no-editable
 
 FROM python:3.12-slim

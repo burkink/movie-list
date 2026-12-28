@@ -44,6 +44,8 @@ max-complexity = 10
 
 [tool.pytest.ini_options]
 testpaths = ["ml/tests", "api/tests", "search/tests"]
+# search/tests/tiny_index.py is shared with the API tests.
+pythonpath = ["search/tests"]
 python_files = "test_*.py"
 python_classes = "Test*"
 python_functions = "test_*"

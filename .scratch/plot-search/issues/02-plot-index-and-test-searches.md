@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Build the film catalogue
 
-**Status:** in review
+**Status:** resolved
 
 - [x] Plots are split into overlapping passages that fit the embedding model. A test proves the last words of a long plot are indexed.
 - [x] The index holds int8 vectors and a SQLite FTS5 keyword index, plus a file with its version, build date, film count and settings.
@@ -14,7 +14,7 @@
 - [x] The draft app is measured on the same searches first, as the baseline.
 - [x] `bge-small-en-v1.5` and `bge-base-en-v1.5` are compared on score, index size and time per search. On a near tie, the small one wins.
 - [x] At least 80% of the expected films are among the 30. If not, stop and discuss it with the Owner before ticket 03.
-- [ ] The Owner reads the full 30 for three of the broad searches. The scores, the chosen model and the settings are recorded in the comments.
+- [x] The Owner reads the full 30 for three of the broad searches. The scores, the chosen model and the settings are recorded in the comments.
 
 ## Comments
 
@@ -57,7 +57,7 @@ This comparison ran unquantized on a GPU to save time. The score above is from t
 
 **Size and speed:** 87,984 passages and 4,542 themes. The index is 151 MB, or 99 MB compressed together with the model, which ticket 04 needs for the registry limit. On an M1 with 1 thread it loads in 0.5 s, uses about 210 MB of memory at its peak and takes 36 ms a search. Embedding everything takes about 30 minutes on all cores of an M1 (three quarters of it took 23). Vectors are kept, so a rebuild with few changes takes seconds. **Ticket 10 must keep them between runs too.**
 
-**For the Owner to read: the full 30 for three broad searches**
+**The full 30 for three broad searches.** The Owner read them on 2026-12-25 and found all three good.
 
 **Romance in New York in winter, a twist but a happy ending:** Serendipity (2001), Holiday Inn (1942), Carol (2015), Sleepless in Seattle (1993), Unfaithful (2002), The Age of Innocence (1993), Rebecca (1940), Winter's Tale (2014), Crimson Peak (2015), Little Women (2019), White Christmas (1954), Coming to America (1988), An Affair to Remember (1957), Breakfast at Tiffany's (1961), Enchanted (2007), Brooklyn (2015), Brokeback Mountain (2005), Snow White and the Seven Dwarfs (1937), The Curious Case of Benjamin Button (2008), What Happens in Vegas (2008), The Apartment (1960), It Happened One Night (1934), When Harry Met Sally... (1989), Maid in Manhattan (2002), Love Actually (2003), West Side Story (2021), Atonement (2007), Past Lives (2023), Dirty Dancing (1987), Love Story (1970).
 

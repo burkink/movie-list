@@ -25,7 +25,7 @@ flowchart LR
 | Folder | What it is |
 | --- | --- |
 | [`web/`](web/README.md) | The site: Next.js, Tailwind, Drizzle, Better Auth |
-| `api/` | `rec_api`: a stateless service that ranks films for the *For you* row |
+| `api/` | `rec_api`: a stateless service that ranks films for the *For you* row and finds films by plot |
 | `ml/` | `movie_recs`: trains the model on MovieLens and holds the scoring code the API uses |
 | `search/` | `plot_search`: builds and searches the Plot index, which is not on the site yet ([spec](.scratch/plot-search/spec.md)) |
 | `docs/adr/`, `GLOSSARY.md` | Decisions and vocabulary |
@@ -54,6 +54,8 @@ uv sync --all-packages --all-extras
 uv run python -m movie_recs.training                  # writes models/ml-32m
 REC_API_SECRET=dev MODEL_DIR=models/ml-32m uv run uvicorn rec_api.app:app --port 8080
 ```
+
+Plot search also needs the Plot index: set `PLOT_INDEX_DIR` and `EMBEDDING_MODEL_DIR` as in `api/.env.example`.
 
 To use it from the local site, set `REC_API_URL=http://localhost:8080` and the same `REC_API_SECRET` in `web/.env.local`.
 
