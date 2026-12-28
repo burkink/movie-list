@@ -19,6 +19,7 @@ from collections.abc import Collection
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 
@@ -66,6 +67,10 @@ class Match:
     plot: str
     passage: str  # the part of the plot closest to the search
     score: float
+
+    @property
+    def article_url(self) -> str:
+        return "https://en.wikipedia.org/wiki/" + quote(self.article.replace(" ", "_"), safe="/:,()!'")
 
 
 class PlotIndex:

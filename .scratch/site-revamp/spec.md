@@ -56,7 +56,7 @@ flowchart LR
   end
 
   subgraph GCP["Google Cloud (free tier)"]
-    API["FastAPI on Cloud Run<br/>For-you scoring"]
+    API["FastAPI on Cloud Run<br/>For-you scoring, Plot search"]
     AR[("Artifact Registry<br/>api + model images")]
   end
 
@@ -83,7 +83,7 @@ flowchart LR
 | Component | Responsibility | Talks to |
 | --- | --- | --- |
 | `web/`: Next.js on Vercel | Renders every page. Owns all reads and writes. Runs the Better Auth login. Calls TMDB for search, film details and the **New-releases row**. Calls the API for the **For-you row**. | Neon, TMDB, API |
-| `api/`: FastAPI on Cloud Run | Given watched IMDb IDs, **Liked** flags and exclusions, computes the **Taste profile** against the item factors and returns a ranked, sampled list. No database, no TMDB. | nothing |
+| `api/`: FastAPI on Cloud Run | Given watched IMDb IDs, **Liked** flags and exclusions, computes the **Taste profile** against the item factors and returns a ranked, sampled list. Also finds **Films** by plot in the **Plot index** ([Plot search spec](../plot-search/spec.md)). No database, no TMDB. | nothing |
 | `ml/`: Python package + training workflow | Trains ALS on ml-32m, exports item factors plus the MovieLens ID ↔ IMDb/TMDB ID map, and builds the model image. | MovieLens |
 | Neon Postgres | The source of truth for **Films**, **Watched films**, the **Watchlist**, **Dismissals** and **Batches** | |
 | GitHub Actions | CI on PRs, the manual training workflow, and API deploys | Artifact Registry, Cloud Run |
@@ -308,9 +308,49 @@ Charts are plain HTML and CSS rendered on the server (no chart library, no clien
 - `401`: missing or wrong secret.
 - `422`: invalid body, or `matched_watched == 0` (nothing to build a Taste profile from). The body is invalid when `watched` is empty, an `imdb_id` isn't `tt` + digits, a TMDB ID isn't positive, `n` is outside 1–50, `pool_size` is outside 1–1000 or smaller than `n`, `temperature` isn't above 0, `seed` is negative, or there's an unknown field. If fewer than `n` Films are left after the exclusions, the API returns what is left.
 - The secret is checked before the body, so an unauthenticated request always gets `401`.
-- `GET /health` returns `{ "model_version": "…" }`. Use it for warm-up and deploy checks. (Not `/healthz`: Cloud Run [reserves some paths ending in `z`](https://docs.cloud.google.com/run/docs/known-issues) and advises against all of them.)
+- Error answers say what is wrong but don't repeat what was sent.
+- `GET /health` returns `{ "model_version": "…" }`, plus `plot_index_version` when the API has a Plot index. Use it for warm-up and deploy checks. (Not `/healthz`: Cloud Run [reserves some paths ending in `z`](https://docs.cloud.google.com/run/docs/known-issues) and advises against all of them.)
 
 Next.js calls the API with a 60 s timeout (well under Vercel's 300 s function limit, see §9; a cold start takes a few seconds) and treats a timeout like any other failure: the previous Batch stays.
+
+`POST /v1/plot-search`, with the same header. It finds the candidates for a **Plot search** ([its spec](../plot-search/spec.md), §6).
+
+```json
+{
+  "description": "heist with a twist ending",
+  "decade": 1970,
+  "genre": "Crime",
+  "language": "en",
+  "hidden_gems": false,
+  "exclude_tmdb_ids": [550]
+}
+```
+
+Only `description` is required. `200 OK`, with up to 30 candidates, best first:
+
+```json
+{
+  "plot_index_version": "2026-12-25-bge-small-en-v1.5",
+  "candidates": [
+    {
+      "tmdb_id": 9277,
+      "title": "The Sting",
+      "year": 1973,
+      "plot": "…",
+      "passage": "…",
+      "article_url": "https://en.wikipedia.org/wiki/The_Sting",
+      "score": 13.2
+    }
+  ]
+}
+```
+
+- `passage` is the part of the plot that fits best. `year` can be `null`. A score only means something within one search.
+- Filters that no film passes, or a genre the index doesn't have, give an empty list.
+- `401`: missing or wrong secret, checked before the body.
+- `422`: invalid body: the description isn't 3–300 characters after trimming, `decade` isn't the first year of a decade from 1880 on, `language` isn't two lowercase letters, a TMDB ID isn't positive, or there's an unknown field.
+- `503`: this API runs without a Plot index.
+- Descriptions are never logged.
 
 ## 8. Flows
 
@@ -370,7 +410,7 @@ sequenceDiagram
 
 ### Deploy the API
 
-1. Runs on push to `main` touching the API, the scoring module or `uv.lock`, when called by the training workflow, or by hand with a model tag. It does nothing until the Google Cloud setup is done and a model image exists.
+1. Runs on push to `main` touching the API, the scoring module, the Plot search module or `uv.lock`, when called by the training workflow, or by hand with a model tag. It does nothing until the Google Cloud setup is done and a model image exists.
 2. The API image is built `FROM python:3.12-slim`. It copies its model files from a model image (`latest` unless a tag is given), so code-only deploys reuse the latest model. It is pushed to Artifact Registry.
 3. `gcloud run deploy` with min instances 0, max 1, 1 GiB memory and `REC_API_SECRET` from an environment variable.
 4. A smoke check hits `/health`, verifies `model_version`, and asks for one set of 12 recommendations with the secret.
@@ -413,15 +453,16 @@ The Streamlit-era secrets (`APP_PASSWORD`, `GITHUB_TOKEN`, `OMDB_API_KEY`) are r
 
 ```
 /
-├── pyproject.toml        # uv workspace root: members = ["api", "ml"]; ruff + pytest config
+├── pyproject.toml        # uv workspace root: members = ["api", "ml", "search"]; ruff + pytest config
 ├── uv.lock
 ├── GLOSSARY.md
 ├── docs/adr/
 ├── web/                  # Next.js (pnpm), Tailwind, Better Auth, Drizzle ORM + drizzle-kit migrations
-├── api/                  # package `rec_api`: FastAPI app; depends on ml (workspace) for the scoring module
+├── api/                  # package `rec_api`: FastAPI app; depends on ml for scoring and on search for Plot search
 │   └── Dockerfile
 ├── ml/                   # package `movie_recs`: training, export, numpy fold-in + sampling
 │   └── Dockerfile.model
+├── search/               # package `plot_search`: searches the Plot index; builds it with the `build` extra
 └── .github/workflows/    # pr-checks.yml, train-model.yml, deploy-api.yml
 ```
 
@@ -440,7 +481,7 @@ The Streamlit-era secrets (`APP_PASSWORD`, `GITHUB_TOKEN`, `OMDB_API_KEY`) are r
 | Layer | What | Tool |
 | --- | --- | --- |
 | `ml/` scoring | Fold-in matches `implicit` on a fixture model. Exclusions are respected. Sampling is deterministic with a seed and never returns duplicates or excluded IDs. Unmatched IMDb IDs are ignored. | pytest |
-| `api/` | Auth (401), validation (422), happy path with a tiny fixture model | pytest + FastAPI TestClient |
+| `api/` | Auth (401), validation (422), happy path with a tiny fixture model and a tiny Plot index. Descriptions never reach the log. | pytest + FastAPI TestClient |
 | `web/` | `requireOwner()`, building the exclusion list, New-releases ranking and sampling, Snooze expiry, status transitions (watchlist → watched) | Vitest |
 | End to end | Log in → ⌘K search → add Watched → Refresh → both rows render | Playwright (one smoke test) |
 
@@ -481,5 +522,5 @@ The script is idempotent (upserts). It was run on dev and production on 2026-12-
 | Cloud Run needs a billing account | Add a $1 budget alert. Set max instances to 1. |
 | Neon free compute | One user. Public pages are served from cache, so Neon only wakes on Owner actions, cache misses and refreshes. |
 | TMDB terms: attribution and caching | Approved TMDB logo (less prominent than the site's own) plus the notice *"This product uses the TMDB API but is not endorsed or certified by TMDB"* in the About section and footer. Use the v4 read token server-side only. TMDB data may not be cached for more than 6 months, so a refresh re-fetches any Film it touches whose `fetched_at` is older than 5 months, and a daily Vercel schedule (`refresh-films` in `web/vercel.json`, calling `/api/cron/refresh-films`, up to 200 Films a run) re-fetches the rest. It runs on Vercel, not GitHub Actions, because GitHub switches off scheduled workflows in a public repo after 60 days without activity. A Film TMDB no longer has is kept, and the Owner sees a note on the main page once any Film is 2 weeks overdue. |
-| **TMDB terms: ML clause (decided: accepted)** | TMDB's terms (last updated 20 Oct 2023) forbid using its content "in connection with, including for training" an ML or AI application, and count training or validating a model on TMDB content as commercial use. On 6 Nov 2026 TMDB staff (Travis Bell) answered on the forum that the clause is about "not permitting the use of TMDB when training AI models": an app that sends ratings to another AI model and then shows TMDB data for the titles it returns "should be fine" ([thread](https://www.themoviedb.org/talk/6ac52980139e3595c9d6817c)). This site follows that pattern: ALS trains only on MovieLens, matching uses MovieLens's `links.csv`, and TMDB supplies only what is shown. **Decision (Owner, 18 Dec 2026): accept the risk** for this non-commercial site, with three rules: (1) never train, validate or tune a model on TMDB content, so no TMDB field (genres, overview, cast, scores, popularity) becomes a model feature; (2) the recommendations API receives only the Owner's IMDb IDs and Liked verdicts; (3) no revenue: no ads, tips or subscriptions. Revisit if TMDB changes its terms or says otherwise. |
+| **TMDB terms: ML clause (decided: accepted)** | TMDB's terms (last updated 20 Oct 2023) forbid using its content "in connection with, including for training" an ML or AI application, and count training or validating a model on TMDB content as commercial use. On 6 Nov 2026 TMDB staff (Travis Bell) answered on the forum that the clause is about "not permitting the use of TMDB when training AI models": an app that sends ratings to another AI model and then shows TMDB data for the titles it returns "should be fine" ([thread](https://www.themoviedb.org/talk/6ac52980139e3595c9d6817c)). This site follows that pattern: ALS trains only on MovieLens, matching uses MovieLens's `links.csv`, and TMDB supplies only what is shown. **Decision (Owner, 18 Dec 2026): accept the risk** for this non-commercial site, with three rules: (1) never train, validate or tune a model on TMDB content, so no TMDB field (genres, overview, cast, scores, popularity) becomes a model feature; (2) the API receives only the Owner's IMDb IDs and Liked verdicts, and for a Plot search the description, the filters and the TMDB IDs to leave out, so never TMDB content; (3) no revenue: no ads, tips or subscriptions. Revisit if TMDB changes its terms or says otherwise. |
 | Not decided during design, defaulted here | The current pipeline drops **franchise/collection films** and films **without posters**. v1 drops **both filters**: every scored Film can appear. Revisit the collection filter if the rows fill up with sequels. Drizzle as the ORM is a default, not discussed. Charts ended up as plain server-rendered HTML instead of Observable Plot or Recharts (ticket 07). |

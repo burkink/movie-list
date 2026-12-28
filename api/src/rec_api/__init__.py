@@ -1,1 +1,1 @@
-"""Stateless recommendations API: scores the For-you row and holds no data of its own (ADR 0003)."""
+"""Stateless API: scores the For-you row and finds films by plot. It holds no data of its own (ADR 0003)."""
