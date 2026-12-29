@@ -31,7 +31,7 @@ Edit `src/db/schema.ts`, run `pnpm db:generate`, commit the new file in `drizzle
 
 ## Browser test
 
-Three Playwright tests (`e2e/smoke.spec.ts`) run on every pull request. In one, the Owner logs in, finds a film with ⌘K, marks it watched, sees it first in Watched, presses Refresh and sees both rows. In the second, the Owner saves and dismisses films from a Plot search. In the third, a Visitor runs one, sees none of that, and then has to wait. They use a production build, real TMDB and a new Neon branch that is deleted afterwards. A small stand-in (`e2e/fake-rec-api.mjs`) plays the API on Cloud Run.
+Three Playwright tests (`e2e/smoke.spec.ts`) run on every pull request. In one, the Owner logs in, finds a film with ⌘K, marks it watched, sees it first in Watched, presses Refresh and sees both rows. In the second, the Owner saves and dismisses films from a Plot search that Gemini explains. In the third, a Visitor runs one without Gemini, sees none of that, and then has to wait. They use a production build, real TMDB and a new Neon branch that is deleted afterwards. A small stand-in (`e2e/fake-rec-api.mjs`) plays the API on Cloud Run and Gemini.
 
 - **Login**: `pnpm e2e` sets `E2E_AUTH=1`, which turns on a password login for the account that `e2e/seed.mjs` creates. It stays off on Vercel even if someone sets the variable there (`src/lib/e2e-auth.ts`).
 - **GitHub**: the variable `NEON_E2E_PROJECT_ID` and the secrets `NEON_E2E_API_KEY` and `TMDB_API_KEY`. The Neon project is separate, empty and used for nothing else, and the key is limited to it, so the test can't reach the site's data.
@@ -49,3 +49,7 @@ Only the Owner can log in: Better Auth with GitHub, refused for any GitHub id ot
 - **Local**: a GitHub OAuth app with callback `http://localhost:3000/api/auth/callback/github`, and `BETTER_AUTH_URL=http://localhost:3000`.
 - **Production**: a second GitHub OAuth app with callback `<production URL>/api/auth/callback/github`.
 - **Previews**: no OAuth app of their own. With `BETTER_AUTH_URL` set to the production URL, the OAuth proxy plugin sends the GitHub round trip through production and hands the session back to the preview. Production and Preview must share `BETTER_AUTH_SECRET`.
+
+## Gemini in Plot search
+
+`src/lib/plot-gemini.ts` asks Gemini to pick and explain the results. It needs `GEMINI_API_KEY`, and it is used only when Vercel says that the request comes from an allowed country ([ADR 0007](../docs/adr/0007-gemini-free-tier-for-public-search.md)). Locally there is no country, so searches show passages. To see reasons, send `x-vercel-ip-country: US` with the request.

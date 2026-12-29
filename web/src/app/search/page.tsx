@@ -1,13 +1,28 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { Suspense } from "react";
 
 import { PlotSearch } from "@/components/plot-search";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
+import { usesGemini } from "@/lib/plot-gemini";
 
 export const metadata: Metadata = {
   title: "Plot search · Movie List",
   description: "Find a film by describing its plot.",
 };
+
+/** Where a search goes. Google is named only where Gemini is used (plot-search spec §6). */
+async function SearchNote() {
+  return usesGemini(await headers()) ? (
+    <>
+      Your search goes to Google&rsquo;s Gemini, and Google may use it to improve its products, so leave out personal
+      details. This site doesn&rsquo;t store it. Results may contain spoilers.
+    </>
+  ) : (
+    <>Results quote the plot, so they may contain spoilers. Searches aren&rsquo;t stored.</>
+  );
+}
 
 export default function PlotSearchPage() {
   return (
@@ -20,7 +35,13 @@ export default function PlotSearchPage() {
             Describe a film you half remember, or one you&rsquo;d like to see. Works in English.
           </p>
         </div>
-        <PlotSearch />
+        <PlotSearch
+          note={
+            <Suspense>
+              <SearchNote />
+            </Suspense>
+          }
+        />
         <p className="mt-16 max-w-prose border-t border-rule pt-6 text-sm text-muted">
           Plots are by{" "}
           <a
@@ -31,7 +52,7 @@ export default function PlotSearchPage() {
           >
             Wikipedia&rsquo;s contributors
           </a>
-          , shortened to one passage each, under{" "}
+          , shortened or summarised here, under{" "}
           <a
             href="https://creativecommons.org/licenses/by-sa/4.0/"
             target="_blank"

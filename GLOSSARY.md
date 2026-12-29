@@ -84,6 +84,10 @@ _Avoid_: RAG, semantic search
 A **Film** returned by a **Plot search**. Unlike a **Recommendation**, it can be a **Watched film**.
 _Avoid_: Recommendation, hit
 
+**Reason**:
+One or two sentences by Gemini on why a **Plot match** fits. Without one, the match shows a passage of its plot.
+_Avoid_: Explanation, summary
+
 **Plot index**:
 The **Films**, plots, themes and vectors a **Plot search** runs against. Each monthly build makes a new version.
 _Avoid_: Vector store, database
