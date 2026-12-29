@@ -9,7 +9,7 @@ import { RECS_TAG, STATS_TAG, WATCHED_TAG } from "@/lib/cache-tags";
 import { refreshStaleFilms } from "@/lib/film-freshness";
 import { findFilmRow } from "@/lib/tmdb";
 
-/** Seconds: 200 films take well under a minute, and a slow TMDB is given up on after 10 failures. */
+/** Seconds: 800 films take about two minutes, and a slow TMDB is given up on after 10 failures. */
 export const maxDuration = 300;
 
 const digest = (text: string) => createHash("sha256").update(text).digest();

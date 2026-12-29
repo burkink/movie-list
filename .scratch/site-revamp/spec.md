@@ -82,7 +82,7 @@ flowchart LR
 
 | Component | Responsibility | Talks to |
 | --- | --- | --- |
-| `web/`: Next.js on Vercel | Renders every page. Owns all reads and writes. Runs the Better Auth login. Calls TMDB for search, film details and the **New-releases row**. Calls the API for the **For-you row**. | Neon, TMDB, API |
+| `web/`: Next.js on Vercel | Renders every page. Owns all reads and writes. Runs the Better Auth login. Calls TMDB for search, film details and the **New-releases row**. Calls the API for the **For-you row** and **Plot search**. | Neon, TMDB, API |
 | `api/`: FastAPI on Cloud Run | Given watched IMDb IDs, **Liked** flags and exclusions, computes the **Taste profile** against the item factors and returns a ranked, sampled list. Also finds **Films** by plot in the **Plot index** ([Plot search spec](../plot-search/spec.md)). No database, no TMDB. | nothing |
 | `ml/`: Python package + training workflow | Trains ALS on ml-32m, exports item factors plus the MovieLens ID ↔ IMDb/TMDB ID map, and builds the model image. | MovieLens |
 | Neon Postgres | The source of truth for **Films**, **Watched films**, the **Watchlist**, **Dismissals** and **Batches** | |
@@ -99,7 +99,7 @@ flowchart LR
 
 ### `/`: the main page
 
-Sticky top nav: site name, links (Recommendations, Watched and About jump to sections of `/`; Stats opens `/stats`) and, on the right, the theme toggle plus a **Log in** button or a ⌘K search hint for the Owner. The theme follows the system setting, with dark as the default. Typography: a serif display face with an italic accent (Instrument Serif or Fraunces) for headlines, Inter for body text.
+Sticky top nav: site name, links (Recommendations, Watched and About jump to sections of `/`; Plot search opens `/search` and Stats opens `/stats`) and, on the right, the theme toggle plus a **Log in** button or a ⌘K search hint for the Owner. The theme follows the system setting, with dark as the default. Typography: a serif display face with an italic accent (Instrument Serif or Fraunces) for headlines, Inter for body text.
 
 | # | Section | Visitor sees | Owner also sees |
 | --- | --- | --- | --- |
@@ -120,6 +120,10 @@ Infinite scroll: the first 48 Watched films render on the server. Further pages 
 
 The four charts of §6.3, on their own page so the main page stays short. The header's **Stats** link opens it.
 
+### `/search`: Plot search
+
+Everyone can describe a plot and get 15 **Plot matches**, each with the passage of its plot that fits best. The site-wide limits, the page and the reasons are in [the Plot search spec](../plot-search/spec.md), §6 to §8. The page sends the description in a `POST` to `/api/plot-search`, which never stores or logs it.
+
 ### `/film/[tmdbId]`
 
 A real page with the poster, year, runtime, genres, director(s), top cast, TMDB score, overview and the embedded YouTube trailer. If the Film is watched, it also shows the Liked verdict, watched date and, for the Owner only, the comment. Clicking a poster on `/` opens the page as a modal through Next.js intercepting routes (`@modal/(.)film/[tmdbId]`); a direct visit renders the full page. Each film has a shareable URL.
@@ -132,7 +136,7 @@ A real page with the poster, year, runtime, genres, director(s), top cast, TMDB 
   - **On the Watchlist**: a "Saved" badge with **Mark watched** and **Remove**.
   - **Otherwise**: **Mark watched** opens an inline form (Liked checkbox, date defaulting to today, comment), and **Save** adds it to the Watchlist.
   - Enter runs the first action (Edit or Mark watched) and Shift-Enter the second (Save or Remove). Save and Remove keep the palette open, so several films can be saved in a row. A Watched film can't be saved.
-- Visitors never see search: every keystroke would spend the TMDB key.
+- Visitors never see search: every keystroke would spend the TMDB key. They do get Plot search, which asks TMDB for at most 30 films a search, only for films the site doesn't have yet, and is capped at 400 searches a day for everyone together.
 
 ### Refresh UX
 
@@ -257,6 +261,14 @@ create table rec_items (
   rank     smallint not null,
   score    real,
   primary key (batch_id, tmdb_id)
+);
+
+create table plot_search_usage (          -- one row: the day's Plot searches, nothing about who or what
+  id                     smallint primary key default 1 check (id = 1),
+  day                    date not null,   -- in Pacific time
+  visitor_searches       integer not null,
+  owner_searches         integer not null,
+  last_visitor_search_at timestamptz
 );
 ```
 
@@ -490,7 +502,7 @@ The Streamlit-era secrets (`APP_PASSWORD`, `GITHUB_TOKEN`, `OMDB_API_KEY`) are r
 | `ml/` scoring | Fold-in matches `implicit` on a fixture model. Exclusions are respected. Sampling is deterministic with a seed and never returns duplicates or excluded IDs. Unmatched IMDb IDs are ignored. | pytest |
 | `api/` | Auth (401), validation (422), happy path with a tiny fixture model and a tiny Plot index. Descriptions never reach the log. | pytest + FastAPI TestClient |
 | `web/` | `requireOwner()`, building the exclusion list, New-releases ranking and sampling, Snooze expiry, status transitions (watchlist → watched) | Vitest |
-| End to end | Log in → ⌘K search → add Watched → Refresh → both rows render | Playwright (one smoke test) |
+| End to end | Log in → ⌘K search → add Watched → Refresh → both rows render. A Visitor runs one Plot search and has to wait for the next. | Playwright (two smoke tests) |
 
 ## 13. Migrating the 700 existing films
 
@@ -528,6 +540,6 @@ The script is idempotent (upserts). It was run on dev and production on 2026-12-
 | Artifact Registry's free storage is small | Cleanup policies keep only 2 versions per image. The model image holds only float32 factors and a small CSV file. The Plot index lives in GitHub Releases, not in an image of its own. |
 | Cloud Run needs a billing account | Add a $1 budget alert. Set max instances to 1. |
 | Neon free compute | One user. Public pages are served from cache, so Neon only wakes on Owner actions, cache misses and refreshes. |
-| TMDB terms: attribution and caching | Approved TMDB logo (less prominent than the site's own) plus the notice *"This product uses the TMDB API but is not endorsed or certified by TMDB"* in the About section and footer. Use the v4 read token server-side only. TMDB data may not be cached for more than 6 months, so a refresh re-fetches any Film it touches whose `fetched_at` is older than 5 months, and a daily Vercel schedule (`refresh-films` in `web/vercel.json`, calling `/api/cron/refresh-films`, up to 200 Films a run) re-fetches the rest. It runs on Vercel, not GitHub Actions, because GitHub switches off scheduled workflows in a public repo after 60 days without activity. A Film TMDB no longer has is kept, and the Owner sees a note on the main page once any Film is 2 weeks overdue. |
+| TMDB terms: attribution and caching | Approved TMDB logo (less prominent than the site's own) plus the notice *"This product uses the TMDB API but is not endorsed or certified by TMDB"* in the About section and footer. Use the v4 read token server-side only. TMDB data may not be cached for more than 6 months, so a refresh re-fetches any Film it touches whose `fetched_at` is older than 5 months, and a daily Vercel schedule (`refresh-films` in `web/vercel.json`, calling `/api/cron/refresh-films`, up to 800 Films a run, so that a month of runs covers every film Plot search can store) re-fetches the rest. It runs on Vercel, not GitHub Actions, because GitHub switches off scheduled workflows in a public repo after 60 days without activity. A Film TMDB no longer has is kept, and the Owner sees a note on the main page once any Film is 2 weeks overdue. |
 | **TMDB terms: ML clause (decided: accepted)** | TMDB's terms (last updated 20 Oct 2023) forbid using its content "in connection with, including for training" an ML or AI application, and count training or validating a model on TMDB content as commercial use. On 6 Nov 2026 TMDB staff (Travis Bell) answered on the forum that the clause is about "not permitting the use of TMDB when training AI models": an app that sends ratings to another AI model and then shows TMDB data for the titles it returns "should be fine" ([thread](https://www.themoviedb.org/talk/6ac52980139e3595c9d6817c)). This site follows that pattern: ALS trains only on MovieLens, matching uses MovieLens's `links.csv`, and TMDB supplies only what is shown. **Decision (Owner, 18 Dec 2026): accept the risk** for this non-commercial site, with three rules: (1) never train, validate or tune a model on TMDB content, so no TMDB field (genres, overview, cast, scores, popularity) becomes a model feature; (2) the API receives only the Owner's IMDb IDs and Liked verdicts, and for a Plot search the description, the filters and the TMDB IDs to leave out, so never TMDB content; (3) no revenue: no ads, tips or subscriptions. Revisit if TMDB changes its terms or says otherwise. |
 | Not decided during design, defaulted here | The current pipeline drops **franchise/collection films** and films **without posters**. v1 drops **both filters**: every scored Film can appear. Revisit the collection filter if the rows fill up with sequels. Drizzle as the ORM is a default, not discussed. Charts ended up as plain server-rendered HTML instead of Observable Plot or Recharts (ticket 07). |

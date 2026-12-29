@@ -5,6 +5,7 @@ import { ThemeToggle } from "./theme-toggle";
 
 export const NAV_LINKS = [
   { href: "/#recommendations", label: "Recommendations" },
+  { href: "/search", label: "Plot search" },
   { href: "/#watched", label: "Watched" },
   { href: "/stats", label: "Stats" },
   { href: "/#about", label: "About" },
@@ -20,10 +21,10 @@ export function SiteNav() {
         <Link href="/#top" className="shrink-0 font-serif text-xl leading-none">
           Movie <em>List</em>
         </Link>
-        <ul className="order-last -mx-2 flex w-full items-center justify-between py-1.5 text-sm text-muted sm:order-none sm:mx-0 sm:w-auto sm:flex-1 sm:justify-center sm:gap-1 sm:py-0">
+        <ul className="order-last -mx-1 flex w-[calc(100%+0.5rem)] items-center justify-between overflow-x-auto py-1.5 text-[13px] whitespace-nowrap text-muted max-[389px]:text-xs sm:order-none sm:mx-0 sm:w-auto sm:flex-1 sm:overflow-visible sm:text-sm sm:justify-center sm:gap-1 sm:py-0">
           {NAV_LINKS.map((link) => (
             <li key={link.href}>
-              <Link href={link.href} className="rounded-full px-2 py-1.5 transition-colors hover:text-foreground sm:px-3">
+              <Link href={link.href} className="block rounded-full px-1 py-1.5 transition-colors hover:text-foreground sm:px-2 md:px-3">
                 {link.label}
               </Link>
             </li>

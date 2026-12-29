@@ -31,7 +31,7 @@ Edit `src/db/schema.ts`, run `pnpm db:generate`, commit the new file in `drizzle
 
 ## Browser test
 
-One Playwright test (`e2e/smoke.spec.ts`) runs on every pull request: log in, find a film with ⌘K, mark it watched, see it first in Watched, press Refresh, and see both rows. It uses a production build, real TMDB and a new Neon branch that is deleted afterwards. A small stand-in (`e2e/fake-rec-api.mjs`) plays the recommendations API.
+Two Playwright tests (`e2e/smoke.spec.ts`) run on every pull request. In one, the Owner logs in, finds a film with ⌘K, marks it watched, sees it first in Watched, presses Refresh and sees both rows. In the other, a Visitor runs one Plot search and then has to wait. They use a production build, real TMDB and a new Neon branch that is deleted afterwards. A small stand-in (`e2e/fake-rec-api.mjs`) plays the API on Cloud Run.
 
 - **Login**: `pnpm e2e` sets `E2E_AUTH=1`, which turns on a password login for the account that `e2e/seed.mjs` creates. It stays off on Vercel even if someone sets the variable there (`src/lib/e2e-auth.ts`).
 - **GitHub**: the variable `NEON_E2E_PROJECT_ID` and the secrets `NEON_E2E_API_KEY` and `TMDB_API_KEY`. The Neon project is separate, empty and used for nothing else, and the key is limited to it, so the test can't reach the site's data.

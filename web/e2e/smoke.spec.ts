@@ -53,3 +53,30 @@ test("the Owner logs in, adds a film from search and refreshes the recommendatio
     await expect(forYou).toHaveCount(12);
   });
 });
+
+test("a Visitor finds films by plot, and then has to wait a minute", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("navigation").getByRole("link", { name: "Plot search" }).click();
+  const field = page.getByRole("textbox", { name: "Describe the plot" });
+  await field.fill("someone relives the same day");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+
+  const results = page.getByRole("region", { name: /^2 films for/ }).getByRole("listitem");
+  await expect(results).toHaveCount(2);
+  await expect(results.first()).toContainText("Groundhog Day"); // fetched from TMDB and stored
+  await expect(results.first()).toContainText("The part of plot 137 that fits best.");
+  await expect(results.first()).not.toContainText("Watched");
+  await expect(results.last()).toContainText("Watched");
+  await expect(page).toHaveURL(/\/search$/); // the description never gets into the address
+
+  await results.first().getByRole("link", { name: "Groundhog Day", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Groundhog Day" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await expect(page.getByRole("button", { name: /^Search again in \d+ s$/ })).toBeDisabled();
+  await page.reload(); // the server holds the limit, not the page
+  await field.fill("someone relives the same day");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("one search a minute");
+});

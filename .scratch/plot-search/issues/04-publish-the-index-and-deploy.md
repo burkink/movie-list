@@ -56,16 +56,18 @@ The publish, download, index choice and smoke-check scripts were run from the wo
 | First request after a quiet period | 7.2 s in total, against 0.24 s when awake; Google stopped the idle instance after 15 minutes |
 | One plot search | 0.23 s, from the smoke check's single search |
 | Memory | 430 MB of 1 GiB; the version without the index used 180 MB |
-| Artifact Registry | 386 MB of 500 MB, with three API versions for the moment; the clean-up rule keeps two |
+| Artifact Registry | 386 MB of 500 MB with three API versions, 572 MB with four after the next deploy. The clean-up rule goes back to two, about 440 MB |
 | Test searches | 23 of 28 (82%); the five missed films are the same as in ticket 02 |
 
 - **Wikipedia's limit from GitHub:** it answered "429 Too Many Requests" 51 times, about once a minute. The workflow waited as asked each time and lost nothing.
 - **Recommendations wake more slowly too.** They run in the same API, so the first one after a quiet period waits about 3 to 4 s longer than before.
 - **The bar is still tight.** One more missed film would have stopped this run.
 
-- **Found: ONNX Runtime reports to Microsoft.** Since the index went live, the library that runs the embedding model sends usage data from the API server: machine type, model file name, timings and errors. This is on by default in its official builds. By its documentation and code, search texts aren't among the data. The `plot_search` package now sets `ORT_DISABLE_TELEMETRY=1` before the library loads, which covers the API, the index build and local runs. Tried with the network blocked: with the setting, the library no longer creates its device ID and event files on a Mac, and the device ID warning seen in Cloud Run's log is gone on Linux. The live API changes with the next deploy; its start-up log should then no longer show that warning.
+- **Found: ONNX Runtime reports to Microsoft.** Since the index went live, the library that runs the embedding model sends usage data from the API server: machine type, model file name, timings and errors. This is on by default in its official builds. By its documentation and code, search texts aren't among the data. The `plot_search` package now sets `ORT_DISABLE_TELEMETRY=1` before the library loads, which covers the API, the index build and local runs. Tried with the network blocked: with the setting, the library no longer creates its device ID and event files on a Mac, and the device ID warning seen in Cloud Run's log is gone on Linux. Live since the deploy of 2026-12-29 09:59 UTC, whose start-up log no longer shows that warning.
+
+- **Two versions don't share the index in storage**, even when it is the same one, so each new version adds about 185 MB. The earlier estimate of 340 MB was wrong. Between a deploy and the clean-up, storage can go over the free 500 MB; at this size that costs well under a cent.
 
 **Two boxes stay open:**
 
-- A later deploy has to keep this index. The next change to the API, or a **Deploy API** run by hand, shows it.
+- **Train model** hasn't run since. It starts the same deploy, without naming an index. [The first code deploy after the build](https://github.com/burkink/movie-list/actions/runs/52496096310) did keep this index.
 - Going back to an earlier index needs a second index, so it can be tried after the next build.
