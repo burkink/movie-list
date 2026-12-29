@@ -12,6 +12,7 @@ on:
     - "ml/pyproject.toml"
     - "ml/src/movie_recs/scoring.py"
     - "search/pyproject.toml"
+    - "search/src/plot_search/__init__.py"
     - "search/src/plot_search/embedding.py"
     - "search/src/plot_search/index.py"
     - "search/src/plot_search/build/models.py"
