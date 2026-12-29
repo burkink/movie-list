@@ -25,6 +25,7 @@ describe("migrations", () => {
       "account",
       "dismissals",
       "films",
+      "plot_search_usage",
       "rec_batches",
       "rec_items",
       "session",

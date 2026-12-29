@@ -1,6 +1,6 @@
 # Spec: Plot search
 
-Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Tickets 01 to 03 are done. Ticket 04 is live in the API, with two checks left; nothing is on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
+Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Tickets 01 to 03 are done. Ticket 04 is live in the API, with two checks left. Ticket 05, the page, is built but not on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
 
 ## 1. Goals and non-goals
 
@@ -99,7 +99,7 @@ The build reads Watched films from the site's public `/api/watched`. It does not
 
 - GitHub Actions builds the index and publishes it as a versioned GitHub Release. Wikipedia text may be redistributed under CC BY-SA with attribution, so this can be public, unlike the MovieLens model.
 - The API image copies the index and the embedding model in at build time, as it does with the ALS model ([ADR 0006](../../docs/adr/0006-plot-index-as-a-public-release.md)). A deploy keeps the live index unless it is told otherwise.
-- Artifact Registry's free limit is 0.5 GB. After the first deploy it held 386 MB, with three API versions and the model image. The clean-up rule keeps two API versions, which should take about 340 MB with the same index and 420 MB with different ones. If it goes over, keep one.
+- Artifact Registry's free limit is 0.5 GB. Each new API version adds about 185 MB, even with the same index. The clean-up rule keeps two versions, about 440 MB with the model image. It can go over for a short time after a deploy, which costs well under a cent. If two versions no longer fit, keep one.
 
 ### 5.4 Updates
 
@@ -232,5 +232,5 @@ New secrets: `GEMINI_API_KEY` and the workflow token, both on Vercel only.
 | Cloud Run costs | Measured in step 2: a search takes about 0.25 s, so 400 a day use about 2% of the free compute. Starting an instance costs more, up to 35 CPU-seconds with the start-up boost. With a start every 15 minutes all month, the total is about 57%. The recommendations share the same free compute. The $1 budget alert stays. |
 | Public searches keep Neon awake | Only the limit check and film storage use it. Watch the monthly compute hours after launch. |
 | The API wakes slowly | Measured in step 2: a new instance starts in about 7 s. The page shows progress meanwhile. |
-| Visitors who search for, say, Bollywood films get weak results and don't know why | Decide in step 3 whether `/search` should say which countries it leaves out |
+| Visitors who search for, say, Bollywood films get weak results and don't know why | Accepted: the Owner decided on 2026-12-29 that `/search` doesn't say which countries it leaves out |
 | Wikipedia languages favour older and European films | "Hidden gems" and the filters help. Revisit the cutoff if good films are missing. |

@@ -11,8 +11,8 @@ import { upsertFilm } from "@/lib/watched-mutations";
 type AnyPgDatabase = PgDatabase<PgQueryResultHKT, any, any>;
 
 export const FRESHNESS = {
-  /** Films in one daily run. All 700 imported ones fall due on the same day, so that takes 4 runs. */
-  perRun: 200,
+  /** Films in one daily run. Plot search can store up to 21,500, and a month of runs must cover them all. */
+  perRun: 800,
   /** Requests at a time: TMDB allows about 40 a second. */
   concurrency: 3,
   /** After this many failures TMDB is probably down, and tomorrow's run carries on. */

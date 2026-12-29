@@ -125,4 +125,17 @@ export const recItems = pgTable(
   (t) => [primaryKey({ columns: [t.batchId, t.tmdbId] })],
 );
 
+/** The only row of the table counts the day's Plot searches. It says nothing about who searched, or for what. */
+export const plotSearchUsage = pgTable(
+  "plot_search_usage",
+  {
+    id: smallint("id").primaryKey().default(1),
+    day: date("day").notNull(), // in Pacific time
+    visitorSearches: integer("visitor_searches").notNull(),
+    ownerSearches: integer("owner_searches").notNull(),
+    lastVisitorSearchAt: timestamp("last_visitor_search_at", { withTimezone: true }),
+  },
+  (t) => [check("plot_search_usage_one_row", sql`${t.id} = 1`)],
+);
+
 export * from "./stats-views";
