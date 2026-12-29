@@ -34,3 +34,15 @@ def test_refuses_another_file(web, tmp_path):
     with pytest.raises(ValueError, match="expected"):
         models.download(client, models.SMALL, tmp_path)
     assert not (tmp_path / models.SMALL.name / "model.onnx").exists()
+
+
+def test_finds_the_model_an_index_was_built_with():
+    settings = {"model": models.SMALL.name, "model_sha256": models.SMALL.sha256}
+    assert models.of_index({"version": "v", "settings": settings}) is models.SMALL
+
+
+@pytest.mark.parametrize("change", [{"model": "another"}, {"model_sha256": "0" * 64}])
+def test_refuses_an_index_built_with_another_model(change):
+    settings = {"model": models.SMALL.name, "model_sha256": models.SMALL.sha256} | change
+    with pytest.raises(ValueError, match="isn't pinned"):
+        models.of_index({"version": "v", "settings": settings})

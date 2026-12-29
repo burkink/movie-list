@@ -1,14 +1,23 @@
-"""The embedding models the index can be built with, each pinned to one exact file (spec §5.2)."""
+"""The embedding models the index can be built with, each pinned to one exact file (spec §5.2).
+
+    uv run --all-packages --all-extras python -m plot_search.build.models --index <folder> --out <folder>
+
+Downloads the model an index was built with. Deploy API runs this to put it in the image next to the index.
+"""
 
 from __future__ import annotations
 
+import argparse
 import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
 
+from plot_search.build.fetch import new_client
 from plot_search.embedding import MODEL_FILE, TOKENIZER_FILE
+from plot_search.index import META_FILE
 
 TOKENIZER_SHA256 = "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
 
@@ -39,6 +48,15 @@ BASE = EmbeddingModel(
 MODELS = {model.name: model for model in (SMALL, BASE)}
 
 
+def of_index(meta: dict) -> EmbeddingModel:
+    """The model an index was built with. Searching it with any other file would quietly give bad results."""
+    settings = meta["settings"]
+    model = MODELS.get(settings["model"])
+    if model is None or model.sha256 != settings["model_sha256"]:
+        raise ValueError(f"Index {meta['version']} was built with a {settings['model']} that isn't pinned here")
+    return model
+
+
 def download(client: httpx.Client, model: EmbeddingModel, directory: Path) -> Path:
     """The model's folder in `directory`, fetched the first time. Fails if a file isn't the pinned one."""
     folder = directory / model.name
@@ -65,3 +83,17 @@ def download(client: httpx.Client, model: EmbeddingModel, directory: Path) -> Pa
 def _sha256(path: Path) -> str:
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Download the embedding model an index was built with.")
+    parser.add_argument("--index", type=Path, required=True, help="folder with the index")
+    parser.add_argument("--out", type=Path, required=True, help="the model goes into a folder with its name in here")
+    args = parser.parse_args()
+    model = of_index(json.loads((args.index / META_FILE).read_text(encoding="utf-8")))
+    with new_client() as client:
+        print(download(client, model, args.out))
+
+
+if __name__ == "__main__":
+    main()

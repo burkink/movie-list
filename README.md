@@ -27,7 +27,7 @@ flowchart LR
 | [`web/`](web/README.md) | The site: Next.js, Tailwind, Drizzle, Better Auth |
 | `api/` | `rec_api`: a stateless service that ranks films for the *For you* row and finds films by plot |
 | `ml/` | `movie_recs`: trains the model on MovieLens and holds the scoring code the API uses |
-| `search/` | `plot_search`: builds and searches the Plot index, which is not on the site yet ([spec](.scratch/plot-search/spec.md)) |
+| `search/` | `plot_search`: builds and searches the Plot index; there is no page for it on the site yet ([spec](.scratch/plot-search/spec.md)) |
 | `docs/adr/`, `GLOSSARY.md` | Decisions and vocabulary |
 | `.scratch/site-revamp/` | The spec and the tickets it was built from |
 
@@ -55,7 +55,15 @@ uv run python -m movie_recs.training                  # writes models/ml-32m
 REC_API_SECRET=dev MODEL_DIR=models/ml-32m uv run uvicorn rec_api.app:app --port 8080
 ```
 
-Plot search also needs the Plot index: set `PLOT_INDEX_DIR` and `EMBEDDING_MODEL_DIR` as in `api/.env.example`.
+Plot search also needs the Plot index. Building it takes one to two hours the first time, mostly to read Wikipedia at a polite pace:
+
+```bash
+uv run python -m plot_search.build.catalogue          # writes data/plot-search
+uv run python -m plot_search.build.index
+uv run python -m plot_search.build.evaluate           # runs the test searches
+```
+
+Then set `PLOT_INDEX_DIR` and `EMBEDDING_MODEL_DIR` as in `api/.env.example`.
 
 To use it from the local site, set `REC_API_URL=http://localhost:8080` and the same `REC_API_SECRET` in `web/.env.local`.
 
@@ -73,7 +81,10 @@ cd web && pnpm lint && pnpm typecheck && pnpm test    # the site
 | --- | --- | --- |
 | `pr-checks.yml` | Every pull request | Lint and tests for Python and the site, a dependency audit, and a browser test against a throwaway database |
 | `train-model.yml` | By hand | Trains on MovieLens, publishes the model image, then deploys the API with it |
-| `deploy-api.yml` | API changes on `main`, after training, or by hand | Builds the API image, deploys it to Cloud Run and checks it |
+| `build-plot-index.yml` | By hand | Builds the Plot index, runs the test searches, publishes it as a [release](https://github.com/burkink/movie-list/releases), then deploys the API with it |
+| `deploy-api.yml` | API changes on `main`, after the two above, or by hand | Builds the API image, deploys it to Cloud Run and checks it |
+
+To go back to an earlier Plot index, run `deploy-api.yml` by hand with its version: the release's name without `plot-index-`. Later deploys keep it until another version is named.
 
 Vercel builds the site: a preview for each pull request, production from `main`. It also runs a daily job that keeps TMDB details fresh.
 
@@ -90,6 +101,8 @@ Everything runs on free plans; the only card on file is Google's.
 | TMDB API | Search, details, posters | A free key for non-commercial use |
 
 ## Credits
+
+Plot search uses text from [Wikipedia](https://en.wikipedia.org/), written by its contributors and licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [`search/ATTRIBUTION.md`](search/ATTRIBUTION.md).
 
 This product uses the TMDB API but is not endorsed or certified by [TMDB](https://www.themoviedb.org/).
 

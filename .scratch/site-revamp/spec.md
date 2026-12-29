@@ -86,7 +86,7 @@ flowchart LR
 | `api/`: FastAPI on Cloud Run | Given watched IMDb IDs, **Liked** flags and exclusions, computes the **Taste profile** against the item factors and returns a ranked, sampled list. Also finds **Films** by plot in the **Plot index** ([Plot search spec](../plot-search/spec.md)). No database, no TMDB. | nothing |
 | `ml/`: Python package + training workflow | Trains ALS on ml-32m, exports item factors plus the MovieLens ID ↔ IMDb/TMDB ID map, and builds the model image. | MovieLens |
 | Neon Postgres | The source of truth for **Films**, **Watched films**, the **Watchlist**, **Dismissals** and **Batches** | |
-| GitHub Actions | CI on PRs, the manual training workflow, and API deploys | Artifact Registry, Cloud Run |
+| GitHub Actions | CI on PRs, the manual training and Plot index workflows, and API deploys | Artifact Registry, Cloud Run |
 
 ### Rendering and caching
 
@@ -330,7 +330,7 @@ Only `description` is required. `200 OK`, with up to 30 candidates, best first:
 
 ```json
 {
-  "plot_index_version": "2026-12-25-bge-small-en-v1.5",
+  "plot_index_version": "2026-12-25-1724-bge-small-en-v1.5",
   "candidates": [
     {
       "tmdb_id": 9277,
@@ -408,13 +408,20 @@ sequenceDiagram
 3. It builds a **model image** (`FROM scratch`, only those files) tagged `ml-32m-<date>-<sha>` and `latest`, and pushes it to Artifact Registry.
 4. It calls **Deploy API** with that tag.
 
+### Build the Plot index
+
+1. The Owner runs the **Build plot index** workflow (`workflow_dispatch`, `main` only).
+2. It builds the catalogue and the index and runs the test searches. If they miss the bar, it stops here.
+3. It publishes the index, its checksum and the Wikipedia attribution as the GitHub Release `plot-index-<version>` ([ADR 0006](../../docs/adr/0006-plot-index-as-a-public-release.md)).
+4. It calls **Deploy API** with that version.
+
 ### Deploy the API
 
-1. Runs on push to `main` touching the API, the scoring module, the Plot search module or `uv.lock`, when called by the training workflow, or by hand with a model tag. It does nothing until the Google Cloud setup is done and a model image exists.
-2. The API image is built `FROM python:3.12-slim`. It copies its model files from a model image (`latest` unless a tag is given), so code-only deploys reuse the latest model. It is pushed to Artifact Registry.
+1. Runs on push to `main` touching the API, the scoring module, the Plot search module or `uv.lock`, when called by the training or Plot index workflow, or by hand with a model tag and an index version. It does nothing until the Google Cloud setup is done, and a model image and a Plot index exist.
+2. The API image is built `FROM python:3.12-slim`. It copies its model files from a model image (`latest` unless a tag is given), so code-only deploys reuse the latest model. The Plot index comes from its release, checked against its checksum: the live one unless a version is given. The embedding model is downloaded from Hugging Face and checked too. The image is pushed to Artifact Registry.
 3. `gcloud run deploy` with min instances 0, max 1, 1 GiB memory and `REC_API_SECRET` from an environment variable.
-4. A smoke check hits `/health`, verifies `model_version`, and asks for one set of 12 recommendations with the secret.
-5. Artifact Registry cleanup policies keep the latest 2 versions of each image, to stay inside the free storage (an API image is about 96 MB compressed, a model image 21 MB).
+4. A smoke check hits `/health`, verifies `model_version` and `plot_index_version`, asks for one set of 12 recommendations with the secret, and runs one plot search.
+5. Artifact Registry cleanup policies keep the latest 2 versions of each image, to stay inside the free storage (an API image is about 230 MB compressed, a model image 21 MB; two API images share the parts that didn't change).
 
 GitHub authenticates to Google Cloud with Workload Identity Federation, so no service-account JSON key is stored anywhere. Only this repository's `main` branch can sign in. `scripts/setup_gcp.sh` walks the Owner through the whole setup and can be re-run safely.
 
@@ -518,7 +525,7 @@ The script is idempotent (upserts). It was run on dev and production on 2026-12-
 | --- | --- |
 | A Cloud Run cold start plus loading the model exceeds the Vercel function timeout | Small image (numpy-only scoring, factors loaded once at startup). The API call's timeout sits under the Vercel limit. The previous Batch stays on failure. Optionally, Next.js can hit `/health` when the Owner logs in to warm the API. |
 | The MovieLens catalogue ends in 2023 | The New-releases row ([ADR 0005](../../docs/adr/0005-two-recommendation-rows.md)). Retrain when GroupLens publishes a newer dataset. |
-| Artifact Registry's free storage is small | Cleanup policies keep only 2 versions per image. The model image holds only float32 factors and a small CSV file. |
+| Artifact Registry's free storage is small | Cleanup policies keep only 2 versions per image. The model image holds only float32 factors and a small CSV file. The Plot index lives in GitHub Releases, not in an image of its own. |
 | Cloud Run needs a billing account | Add a $1 budget alert. Set max instances to 1. |
 | Neon free compute | One user. Public pages are served from cache, so Neon only wakes on Owner actions, cache misses and refreshes. |
 | TMDB terms: attribution and caching | Approved TMDB logo (less prominent than the site's own) plus the notice *"This product uses the TMDB API but is not endorsed or certified by TMDB"* in the About section and footer. Use the v4 read token server-side only. TMDB data may not be cached for more than 6 months, so a refresh re-fetches any Film it touches whose `fetched_at` is older than 5 months, and a daily Vercel schedule (`refresh-films` in `web/vercel.json`, calling `/api/cron/refresh-films`, up to 200 Films a run) re-fetches the rest. It runs on Vercel, not GitHub Actions, because GitHub switches off scheduled workflows in a public repo after 60 days without activity. A Film TMDB no longer has is kept, and the Owner sees a note on the main page once any Film is 2 weeks overdue. |

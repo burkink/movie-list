@@ -1,7 +1,9 @@
 name: Deploy API
 
-# Builds the recommendations API around a model image and deploys it to Cloud Run.
-# Runs when the API changes on main (with the latest model), after Train model, or by hand.
+# Builds the API around a model image and a published Plot index, and deploys it to Cloud Run.
+# Runs when the API changes on main, after Train model, after Build plot index, or by hand.
+# The index that is live stays unless a run names another one. To go back to an earlier index, run this by hand with
+# its version, which is the release's name without "plot-index-".
 on:
   push:
     branches: [main]
@@ -12,6 +14,7 @@ on:
     - "search/pyproject.toml"
     - "search/src/plot_search/embedding.py"
     - "search/src/plot_search/index.py"
+    - "search/src/plot_search/build/models.py"
     - "uv.lock"
     - ".github/workflows/deploy-api.yml"
   workflow_call:
@@ -20,6 +23,10 @@ on:
         description: Model image tag
         type: string
         required: true
+      index_version:
+        description: Plot index version. Empty keeps the live one
+        type: string
+        default: ""
     secrets:
       REC_API_SECRET:
         required: true
@@ -29,6 +36,10 @@ on:
         description: Model image tag
         type: string
         default: latest
+      index_version:
+        description: Plot index version, or "latest". Empty keeps the live one
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -83,16 +94,84 @@ jobs:
           exit 1
         fi
 
-    - name: Build the API image
-      id: build
+    - name: Choose the Plot index
+      id: index
       if: steps.model.outputs.image != ''
       env:
+        VERSION: ${{ inputs.index_version }}
+        PROJECT: ${{ vars.GCP_PROJECT_ID }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        if [ -z "$VERSION" ]; then
+          url=$(gcloud run services list --project "$PROJECT" --region "$REGION" \
+            --filter "metadata.name=$SERVICE" --format 'value(status.url)')
+          if [ -n "$url" ]; then
+            if ! health=$(curl -fsS --retry 5 --retry-all-errors --max-time 60 "$url/health"); then
+              echo "::error::The live API doesn't answer, so its Plot index is unknown. Run this by hand with an index version."
+              exit 1
+            fi
+            VERSION=$(jq -r '.plot_index_version // empty' <<< "$health")
+          fi
+        fi
+        if [ -z "$VERSION" ] || [ "$VERSION" = latest ]; then
+          VERSION=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | startswith("plot-index-"))] | sort_by(.publishedAt) | last | .tagName // ""')
+          VERSION=${VERSION#plot-index-}
+        fi
+        if [ -n "$VERSION" ]; then
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        elif [ "$GITHUB_EVENT_NAME" = push ]; then
+          echo "::notice::No Plot index is published yet, so nothing is deployed. Run the Build plot index workflow."
+        else
+          echo "::error::No Plot index is published yet. Run the Build plot index workflow."
+          exit 1
+        fi
+
+    - name: Download the Plot index
+      if: steps.index.outputs.version != ''
+      env:
+        VERSION: ${{ steps.index.outputs.version }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh release download "plot-index-$VERSION" --repo "$GITHUB_REPOSITORY" --pattern 'plot-index.tar.gz*'
+        sha256sum --check --strict plot-index.tar.gz.sha256
+        mkdir plot-index
+        tar -xzf plot-index.tar.gz -C plot-index --no-same-owner
+        found=$(jq -r .version plot-index/index.json)
+        if [ "$found" != "$VERSION" ]; then
+          echo "::error::Release plot-index-$VERSION holds index $found."
+          exit 1
+        fi
+
+    - name: Install uv
+      if: steps.index.outputs.version != ''
+      uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: true
+
+    # The one the index was built with, checked against the SHA-256 in plot_search.build.models.
+    - name: Download the embedding model
+      id: embedding
+      if: steps.index.outputs.version != ''
+      run: |
+        uv sync --locked --no-dev --package plot-search --extra build
+        folder=$(uv run --no-sync python -m plot_search.build.models --index plot-index --out embedding-models)
+        # With a fixed date this part of the image is the same every time, so the registry stores it once.
+        find "$folder" -exec touch -d @0 {} +
+        echo "folder=$folder" >> "$GITHUB_OUTPUT"
+
+    - name: Build the API image
+      id: build
+      if: steps.index.outputs.version != ''
+      env:
+        EMBEDDING_MODEL: ${{ steps.embedding.outputs.folder }}
         MODEL_IMAGE: ${{ steps.model.outputs.image }}
         # An attestation would count as an extra version against the registry's keep-2 cleanup policy.
         BUILDX_NO_DEFAULT_ATTESTATIONS: 1
       run: |
         image="$REGISTRY/api:${GITHUB_SHA::7}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-        docker build -f api/Dockerfile --build-arg MODEL_IMAGE="$MODEL_IMAGE" -t "$image" .
+        docker build -f api/Dockerfile --build-arg MODEL_IMAGE="$MODEL_IMAGE" \
+          --build-context plot-index=plot-index --build-context embedding-model="$EMBEDDING_MODEL" -t "$image" .
         version=$(docker run --rm "$image" cat /model/meta.json | jq -r .version)
         docker push "$image"
         echo "image=$image" >> "$GITHUB_OUTPUT"
@@ -125,11 +204,14 @@ jobs:
       env:
         URL: ${{ steps.deploy.outputs.url }}
         EXPECTED: ${{ steps.build.outputs.model_version }}
+        EXPECTED_INDEX: ${{ steps.index.outputs.version }}
         REC_API_SECRET: ${{ secrets.REC_API_SECRET }}
       run: |
-        actual=$(curl -fsS --retry 5 --retry-all-errors --max-time 60 "$URL/health" | jq -r .model_version)
-        if [ "$actual" != "$EXPECTED" ]; then
-          echo "::error::$URL/health reports model $actual, expected $EXPECTED."
+        health=$(curl -fsS --retry 5 --retry-all-errors --max-time 60 "$URL/health")
+        actual=$(jq -r .model_version <<< "$health")
+        index=$(jq -r .plot_index_version <<< "$health")
+        if [ "$actual" != "$EXPECTED" ] || [ "$index" != "$EXPECTED_INDEX" ]; then
+          echo "::error::$URL/health reports model $actual and Plot index $index, expected $EXPECTED and $EXPECTED_INDEX."
           exit 1
         fi
         # Right after the first deploy, Google can refuse this with a 401 of its own while it applies the public access.
@@ -140,4 +222,13 @@ jobs:
           echo "::error::/v1/recommendations returned $items items, expected 12."
           exit 1
         fi
-        echo "Deployed $URL with model $actual." | tee -a "$GITHUB_STEP_SUMMARY"
+        # 137 is Groundhog Day. An index searched with the wrong embedding model would still return 30 films.
+        films=$(curl -fsS --retry 5 --retry-all-errors --max-time 60 "$URL/v1/plot-search" \
+          -H "Authorization: Bearer $REC_API_SECRET" -H 'Content-Type: application/json' \
+          -d '{"description": "Someone relives the same day"}' \
+          | jq -r '"\(.candidates | length) \(any(.candidates[]; .tmdb_id == 137))"')
+        if [ "$films" != "30 true" ]; then
+          echo "::error::/v1/plot-search returned \"$films\" (films, Groundhog Day among them), expected \"30 true\"."
+          exit 1
+        fi
+        echo "Deployed $URL with model $actual and Plot index $index." | tee -a "$GITHUB_STEP_SUMMARY"

@@ -4,7 +4,7 @@
 
 **Blocked by:** 02: Plot index and test searches
 
-**Status:** in review
+**Status:** resolved
 
 - [x] The request takes the description (3–300 characters), decade, genre, language, "Hidden gems" and the TMDB IDs to leave out. Unknown fields are refused. The secret is checked first, as in `/v1/recommendations`.
 - [x] Each candidate has its TMDB ID, title, year, plot, best passage, article link and score. The response names the index version, and `/health` reports it too.

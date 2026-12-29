@@ -10,7 +10,7 @@ from rec_api.app import create_app
 
 URL = "/v1/plot-search"
 AUTH = {"Authorization": f"Bearer {SECRET}"}
-VERSION = "2026-01-01-bge-small-en-v1.5"
+VERSION = "2026-01-01-0000-bge-small-en-v1.5"
 
 
 @pytest.fixture
