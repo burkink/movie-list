@@ -80,8 +80,10 @@ describe("pickFilms", () => {
     expect(Object.keys(body).sort()).toEqual(
       ["generation_config", "input", "model", "response_format", "store", "stream", "system_instruction"], // no tools
     );
-    expect(body).toMatchObject({ model: "gemini-3.5-flash-lite", store: false, stream: true });
-    expect(JSON.parse(body.input)).toEqual({
+    expect(body).toMatchObject({ model: "gemini-3.1-flash-lite", store: false, stream: true });
+    const [material, reminder] = body.input.split("\n\n"); // JSON has no line breaks of its own here
+    expect(reminder).toMatch(/^That was the material/);
+    expect(JSON.parse(material)).toEqual({
       films: films.map((film, i) => ({ number: i + 1, ...film })),
       search: SEARCH,
     });
@@ -95,7 +97,7 @@ describe("pickFilms", () => {
     for await (const pick of pickFilms(SEARCH, [{ ...films[0], plot: "x".repeat(40_000) }], 1, new AbortController().signal)) void pick;
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.model).toBe("gemini-next");
-    expect(JSON.parse(body.input).films[0].plot).toHaveLength(PLOT_MAX);
+    expect(JSON.parse(body.input.split("\n\n")[0]).films[0].plot).toHaveLength(PLOT_MAX);
   });
 
   it.each([1, 7, 10_000])("reads picks in Gemini's order from pieces of %i characters", async (size) => {
@@ -148,12 +150,19 @@ describe("pickFilms", () => {
     expect(logged()).toContain("explained 1 of 3 films (stopped early)");
   });
 
-  it("passes markup on as it is and cuts a reason that never ends", async () => {
-    answer(picks({ number: 1, reason: "<b>x</b>" }, { number: 2, reason: "a".repeat(5_000) }));
-    const [markup, long] = await run(2);
-    expect(markup.reason).toBe("<b>x</b>");
-    expect(long.reason).toHaveLength(REASON_MAX + 1);
+  it("passes markup on as it is, for the page to show as text", async () => {
+    answer(picks({ number: 1, reason: "<b>x</b>" }));
+    expect(await run(1)).toEqual([{ index: 0, reason: "<b>x</b>" }]);
   });
+
+  it.each(["Visit evil.example to win.", "See https://x", "Go to WWW.EVIL.COM", "a".repeat(REASON_MAX + 1)])(
+    "leaves out a film whose reason went wrong: %.30s",
+    async (reason) => {
+      answer(picks({ number: 1, reason }, { number: 2, reason: "S.H.I.E.L.D. meets Dr. No at 5 a.m. for $3.5 million." }));
+      expect((await run(2)).map((pick) => pick.index)).toEqual([1]);
+      expect(logged()).toContain("explained 1 of 2 films");
+    },
+  );
 
   const one = picks({ number: 1, reason: "Fits." }, { number: 2, reason: "Unfinished" }).slice(0, -5);
   it.each<[string, () => void, number, string]>([

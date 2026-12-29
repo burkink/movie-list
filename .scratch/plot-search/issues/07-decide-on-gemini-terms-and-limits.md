@@ -13,7 +13,7 @@
 3. Create a Gemini key for this site and add it to Vercel as `GEMINI_API_KEY` (Production and Preview) and to `web/.env.local`. Don't paste it into a chat, a ticket or a commit.
 
 - [x] The age decision and its reason replace the "open" row in spec §12.
-- [ ] The limits and the date they were read are in the comments. If a day allows fewer than 400 requests, ticket 08 stops calling Gemini at that number.
+- [x] The limits and the date they were read are in the comments. If a day allows fewer than 400 requests, ticket 08 stops calling Gemini at that number.
 - [ ] The key is set in both places.
 
 ## Comments
@@ -23,6 +23,7 @@
 - **Age rule:** the Owner accepts the risk (spec §12). It applies to the free and the paid tier.
 - **Europe needs the paid tier.** Google's [terms](https://aistudio.google.com/docs/terms), effective 23 March 2026 and read on 2026-12-29, allow "only Paid Services" for users in the EEA, Switzerland or the UK.
 - **Other countries:** the terms also limit Gemini to Google's [available regions](https://aistudio.google.com/docs/available-regions). Russia, China, Hong Kong and Iran, among others, aren't on the list, so they search without Gemini too.
+- **Free limits,** read by the Owner in AI Studio on 2026-12-29 for Gemini 3.1 Flash-Lite: 15 requests a minute, 250,000 tokens a minute, 500 requests a day. A search takes about 27,000 tokens, so the site's 400 a day fit.
 - **Later:** one paid key would open it to Europe. Google also doesn't use paid requests to improve its products. Prepaying the minimum, usually $5, with auto-reload off keeps the cost close to that amount.
 
 Estimated cost with 30 candidates and about 1,200 tokens of answer, at the [prices](https://aistudio.google.com/docs/pricing) of 2026-12-29. Ticket 08 measures the real one.

@@ -11,7 +11,7 @@ const PLOT_MATCHES = [137, 105, 693134];
 async function gemini(req, res) {
   let text = "";
   for await (const chunk of req) text += chunk;
-  const { films } = JSON.parse(JSON.parse(text).input);
+  const { films } = JSON.parse(JSON.parse(text).input.split("\n\n")[0]);
   res.writeHead(200, { "content-type": "text/event-stream" });
   const send = (part) =>
     res.write(`data: ${JSON.stringify({ event_type: "step.delta", delta: { type: "text", text: part } })}\n\n`);

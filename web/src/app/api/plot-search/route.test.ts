@@ -298,7 +298,7 @@ describe("POST /api/plot-search", () => {
       await pg.query("insert into dismissals (user_id, tmdb_id, kind) values ($1, 101, 'never')", [OWNER]);
       await matchesOf(await post(search, { ...US, ...COOKIE }));
       const { input } = JSON.parse(gemini.mock.calls[0][1].body);
-      expect(JSON.parse(input)).toEqual({
+      expect(JSON.parse(input.split("\n\n")[0])).toEqual({
         films: range(100, 30).map((id, i) => ({ number: i + 1, title: `Wikipedia title ${id}`, year: 1990, plot: `Plot ${id}` })),
         search: DESCRIPTION,
       });

@@ -20,4 +20,4 @@ Gemini reads the 30 candidates of a **Plot search**, picks the 15 that fit best 
 - The terms also rule out apps that under-18s are likely to use, on both tiers. The site is meant for adults but has no age check. The Owner accepted that risk.
 - Google's list of available regions changes. The copy in `web/src/lib/plot-gemini.ts` needs a look when the terms do.
 - Moving to the paid tier means turning on billing for the key's project, then adding the EEA, Switzerland and the UK to that list and dropping the sentence about improving Google's products.
-- The model can be changed with `GEMINI_MODEL`, without a code change.
+- The model can be changed with `GEMINI_MODEL`, without a code change. That will be needed: Google shuts down the current one, Gemini 3.1 Flash-Lite, on 2027-05-07. The newer 3.5 was too often unavailable on the free tier when we compared them.

@@ -225,7 +225,8 @@ New secrets: `GEMINI_API_KEY` and the workflow token, both on Vercel only.
 
 | Risk | Plan |
 | --- | --- |
-| Gemini's free limits aren't published | Read the real ones in Google AI Studio before step 4. If they are under 400 a day, searches beyond them run without Gemini. |
+| Gemini's free limits aren't published | The Owner read them on 2026-12-29: 500 requests a day for 3.1 Flash-Lite, enough for 400 searches. If Google lowers them, searches beyond them run without Gemini. |
+| Google shuts down Gemini 3.1 Flash-Lite on 2027-05-07 | Compare the models again before then (ticket 08) and set `GEMINI_MODEL` or change the default. |
 | Google may use free-tier searches to improve its products | The note on the page. The paid tier doesn't have this, at an estimated half a cent per search. |
 | Google doesn't allow apps "likely to be accessed" by under-18s | Accepted: the Owner decided on 2026-12-29 that Visitors get Gemini too, not only the Owner. The site is aimed at adults but has no age check. The paid tier has the same rule. |
 | Visitors in the EEA, the UK and Switzerland | They search without Gemini (§6). Google's terms allow it for them only on the paid tier, and the Owner decided on 2026-12-29 to stay on the free one. The costs are in ticket 07. |
