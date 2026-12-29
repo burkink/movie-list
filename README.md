@@ -81,12 +81,29 @@ cd web && pnpm lint && pnpm typecheck && pnpm test    # the site
 | --- | --- | --- |
 | `pr-checks.yml` | Every pull request | Lint and tests for Python and the site, a dependency audit, and a browser test against a throwaway database |
 | `train-model.yml` | By hand | Trains on MovieLens, publishes the model image, then deploys the API with it |
-| `build-plot-index.yml` | By hand | Builds the Plot index, runs the test searches, publishes it as a [release](https://github.com/burkink/movie-list/releases), then deploys the API with it |
+| `build-plot-index.yml` | On the 1st of each month, started by the site, or by hand | Builds the Plot index, runs the test searches, publishes it as a [release](https://github.com/burkink/movie-list/releases), then deploys the API with it |
 | `deploy-api.yml` | API changes on `main`, after the two above, or by hand | Builds the API image, deploys it to Cloud Run and checks it |
 
-To go back to an earlier Plot index, run `deploy-api.yml` by hand with its version: the release's name without `plot-index-`. Later deploys keep it until another version is named.
+To go back to an earlier Plot index, run `deploy-api.yml` by hand with its version: the release's name without `plot-index-`. Later deploys keep it until another version is named, or until the next monthly build. The latest three releases are kept.
 
-Vercel builds the site: a preview for each pull request, production from `main`. It also runs a daily job that keeps TMDB details fresh.
+### Monthly Plot index
+
+Vercel calls the site's `/api/cron/build-plot-index` on the 1st of each month (`schedules` in [`web/vercel.json`](web/vercel.json)), which starts `build-plot-index.yml` on GitHub. The run takes two to three hours. It publishes nothing, and the live index stays, when the new one:
+
+- finds under 80% of the films the test searches expect,
+- finds fewer of them than the live index, or
+- has over 5% fewer films than the live index.
+
+The run's summary says which. If the new index is fine anyway, for example after leaving out more countries, run the workflow by hand and untick the comparison; the 80% still counts. When the live index is over 6 weeks old, the Owner sees a note above the recommendations.
+
+**The token.** The site starts the workflow with `GITHUB_WORKFLOW_TOKEN`, which expires. To create or replace it:
+
+1. On GitHub: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Choose **Only select repositories** with this one, and under Repository permissions **Actions: Read and write**. Nothing else.
+2. In the Vercel project's settings, save it as `GITHUB_WORKFLOW_TOKEN` for Production only, then redeploy, because a running deployment keeps the old value.
+3. Vercel project → Schedules → `build-plot-index` → Run Schedule. A new run should appear under [Actions](https://github.com/burkink/movie-list/actions/workflows/build-plot-index.yml). A second start waits for the first; cancel it if you don't need it.
+4. Delete the old token on GitHub, and put the new expiry date in your calendar.
+
+Vercel builds the site: a preview for each pull request, production from `main`. It also runs daily jobs that keep TMDB details and the example Plot searches fresh, and the monthly one above.
 
 ## Free-tier setup
 
@@ -94,7 +111,7 @@ Everything runs on free plans; the only card on file is Google's.
 
 | Service | Used for | Setup |
 | --- | --- | --- |
-| Vercel Hobby | The site and its daily jobs | Project with root `web/`; variables in [`web/.env.example`](web/.env.example) |
+| Vercel Hobby | The site and its scheduled jobs | Project with root `web/`; variables in [`web/.env.example`](web/.env.example) |
 | Neon Free | Postgres | A production and a dev branch, plus a separate empty project for the browser test |
 | Google Cloud Run and Artifact Registry | The API and its images | `./scripts/setup_gcp.sh` walks through it, with a $1 budget alert |
 | GitHub Actions | CI, training, deploys | Variables `GCP_*` and `NEON_E2E_PROJECT_ID`; secrets `REC_API_SECRET`, `TMDB_API_KEY`, `NEON_E2E_API_KEY` |

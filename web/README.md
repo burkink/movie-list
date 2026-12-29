@@ -46,6 +46,10 @@ TMDB's terms allow its data to be stored for 6 months. Vercel calls `/api/cron/r
 
 Vercel calls `/api/cron/prepare-plot-examples` once a day, like `refresh-films`. When the API has a new Plot index, or `PLOT_EXAMPLES` in `src/lib/plot-search.ts` has a new entry, it searches again, asks Gemini, and stores the results in `plot_examples`. An example that fails keeps its old results, and the run answers 500 and tries again the next day. To run it by hand: Vercel project → Schedules → `prepare-plot-examples` → Run Schedule. It needs `CRON_SECRET` and `GEMINI_API_KEY`.
 
+## Monthly Plot index
+
+Vercel calls `/api/cron/build-plot-index` on the 1st of each month, at a time that lets the build finish before the examples are prepared. It only starts the workflow on GitHub, with `GITHUB_WORKFLOW_TOKEN`. The [main README](../README.md#monthly-plot-index) covers the build, the token and what stops a bad index. When the live index is over 6 weeks old, `OutdatedIndexNote` tells the Owner on the main page (`src/lib/plot-index.ts`).
+
 ## Login
 
 Only the Owner can log in: Better Auth with GitHub, refused for any GitHub id other than `OWNER_GITHUB_ID` (`src/lib/owner-gate.ts`). Mutating server actions and the Refresh endpoint (`src/app/api/refresh/[row]`) call `requireOwner()` (`src/lib/require-owner.ts`).

@@ -14,6 +14,7 @@ Unlike the trained model, the index may be public. Its text comes from Wikipedia
 ## Consequences
 
 - The live index is the one `/health` reports. A deploy without an index version keeps it, so a code change or a new trained model never undoes a rollback. If the live API doesn't answer, the deploy stops and asks for a version instead of guessing.
-- Going back to an earlier index is one manual run of **Deploy API** with its version. Its release must still exist, and `plot_search.build.models` must still list its embedding model.
+- Going back to an earlier index is one manual run of **Deploy API** with its version. Its release must still exist (the latest three are kept), and `plot_search.build.models` must still list its embedding model.
+- A new index is compared with the live one before it is published: the same test searches run on both. A worse one stops the build, unless the Owner turns the comparison off for that run.
 - An index can be public before it is live, or without ever being live, when the deploy after it fails.
 - The index and the embedding model add about 100 MB to a compressed API image, now about 230 MB. Two images with the same index store that part once.

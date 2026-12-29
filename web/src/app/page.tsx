@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { OutdatedIndexNote } from "@/components/outdated-index-note";
 import { OverdueFilmsNote } from "@/components/overdue-films-note";
 import { Recommendations } from "@/components/recommendations";
 import { Section } from "@/components/section";
@@ -35,6 +36,7 @@ export default async function Home() {
 
         <Section id="recommendations" number="01" title={<>Recommendations</>}>
           <OverdueFilmsNote />
+          <OutdatedIndexNote />
           <Recommendations forYou={forYou} newReleases={newReleases} />
         </Section>
 

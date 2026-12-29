@@ -10,6 +10,11 @@
       "schedule": "47 5 * * *",
       "path": "/api/cron/prepare-plot-examples",
       "requestMethod": "GET"
+    },
+    "build-plot-index": {
+      "schedule": "17 1 1 * *",
+      "path": "/api/cron/build-plot-index",
+      "requestMethod": "GET"
     }
   }
 }
