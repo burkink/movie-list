@@ -37,7 +37,10 @@ function isBody(value: unknown): value is Body {
  * Ask the Cloud Run API for the Films whose plots fit best. The log gets the kind of failure only,
  * never the description or the answer: the page promises that searches aren't stored.
  */
-export async function requestCandidates(input: PlotSearchInput, excludeTmdbIds: number[] = []): Promise<Candidate[]> {
+export async function requestCandidates(
+  input: PlotSearchInput,
+  excludeTmdbIds: readonly number[] = [],
+): Promise<Candidate[]> {
   const base = process.env.REC_API_URL;
   const secret = process.env.REC_API_SECRET;
   if (!base || !secret) {

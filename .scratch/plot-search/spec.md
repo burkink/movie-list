@@ -1,6 +1,6 @@
 # Spec: Plot search
 
-Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Tickets 01 to 03 are done. Ticket 04 is live in the API, with two checks left. Ticket 05, the page, is built but not on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
+Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Tickets 01 to 03 are done. Ticket 04 is live in the API, with two checks left. Ticket 05, the page, is live since 2026-12-29. Ticket 06, the Owner's buttons on it, is built but not on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
 
 ## 1. Goals and non-goals
 

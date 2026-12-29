@@ -6,6 +6,7 @@ import { revalidateTag } from "next/cache";
 import { db } from "@/db";
 import { auth } from "@/lib/auth";
 import { filmTag } from "@/lib/cache-tags";
+import { fetchDismissedIds } from "@/lib/dismissals";
 import { isOwnerSession } from "@/lib/owner-gate";
 import { PlotApiError, requestCandidates } from "@/lib/plot-api";
 import { countSearch, PLOT_LIMITS } from "@/lib/plot-limits";
@@ -52,7 +53,9 @@ export async function POST(request: Request) {
     if (refusal) return answer({ ok: false, ...refusal }, 429);
     if (!owner) waitSeconds = PLOT_LIMITS.visitorGap;
 
-    const candidates = await requestCandidates(input);
+    // Left out before the 15 are chosen, so the Owner still gets 15. Nobody else's list changes.
+    const dismissed = owner ? await fetchDismissedIds(db(), ownerId) : [];
+    const candidates = await requestCandidates(input, dismissed);
     const { matches, fetched, failed } = await findMatches(db(), ownerId, candidates, findFilmRow);
     for (const id of fetched) revalidateTag(filmTag(id), { expire: 0 }); // may be cached as not found
     if (failed > 0) console.error(`Plot search: TMDB didn't answer for ${failed} films.`);

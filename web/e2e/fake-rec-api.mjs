@@ -3,7 +3,8 @@
 import { createServer } from "node:http";
 
 const FILMS = [278, 238, 240, 424, 389, 155, 13, 680, 550, 27205, 769, 120];
-const PLOT_MATCHES = [137, 693134]; // Groundhog Day, and Dune: Part Two, which the seed marks watched
+// Groundhog Day, Back to the Future, and Dune: Part Two, which the seed marks watched.
+const PLOT_MATCHES = [137, 105, 693134];
 
 createServer(async (req, res) => {
   const answer = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -16,7 +17,7 @@ createServer(async (req, res) => {
   const body = JSON.parse(text);
   if (req.url === "/v1/plot-search") {
     if (!body.description) return answer(422, {});
-    const candidates = PLOT_MATCHES.map((tmdb_id, i) => ({
+    const candidates = PLOT_MATCHES.filter((id) => !body.exclude_tmdb_ids.includes(id)).map((tmdb_id, i) => ({
       tmdb_id,
       passage: `The part of plot ${tmdb_id} that fits best.`,
       article_url: `https://en.wikipedia.org/wiki/Film_${tmdb_id}`,

@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
+import { type CardAction, getOwnerStates } from "@/app/actions/recommendations";
+import { CardActions, useCardActions } from "@/components/card-actions";
 import { Poster } from "@/components/film-card";
+import { useOwnerTools, useWatchedChanges } from "@/components/owner-tools";
+import type { OwnerState, PriorState } from "@/lib/dismissals";
 import {
   DESCRIPTION_MAX,
   DESCRIPTION_MIN,
@@ -15,6 +19,7 @@ import {
   type PlotSearchInput,
   type PlotSearchOutcome,
 } from "@/lib/plot-search";
+import type { RecCard } from "@/lib/recs-mutations";
 
 /** A search that takes longer than this is probably waking the API up, which takes about 7 seconds. */
 const SLOW_MS = 2_500;
@@ -72,6 +77,49 @@ function explain(outcome: PlotSearchOutcome): string | null {
   }
 }
 
+/** What Undo put a Film back to. A Snooze that has ended since no longer counts. */
+function stateFrom({ watchlistSince, dismissal }: PriorState): OwnerState | null {
+  if (watchlistSince) return "saved";
+  return dismissal && (!dismissal.until || Date.parse(dismissal.until) > Date.now()) ? "dismissed" : null;
+}
+
+/**
+ * What the Owner has done with each result: read from the server when results arrive and when the
+ * page is shown again, then kept up to date with what they do here. Visitors only see "watched",
+ * which comes with the results.
+ */
+function useOwnerStates(matches: PlotMatch[] | undefined) {
+  const { isOwner } = useOwnerTools();
+  const [states, setStates] = useState<ReadonlyMap<number, OwnerState | null>>(new Map());
+  const set = (tmdbId: number, state: OwnerState | null) => setStates((prev) => new Map(prev).set(tmdbId, state));
+
+  useEffect(() => {
+    if (!isOwner || !matches?.length) return;
+    let live = true;
+    getOwnerStates(matches.map((film) => film.tmdbId)).then((res) => {
+      if (!live || !res.ok) return;
+      setStates((prev) => new Map([...prev, ...matches.map((film) => [film.tmdbId, res.value[film.tmdbId] ?? null] as const)]));
+    });
+    return () => {
+      live = false;
+    };
+  }, [isOwner, matches]);
+
+  useWatchedChanges((change) => {
+    if (change.type === "added") set(change.tmdbId, "watched");
+    else if (change.type === "saved") set(change.film.tmdbId, "saved");
+    else if (change.type === "removed") set(change.tmdbId, null);
+    // Dismissing a saved film also takes it off the Watchlist, and it stays dismissed.
+    else if (change.type === "unsaved" && states.get(change.tmdbId) === "saved") set(change.tmdbId, null);
+  });
+
+  const stateOf = (film: PlotMatch): OwnerState | null => {
+    const known = isOwner ? states.get(film.tmdbId) : undefined;
+    return known === undefined ? (film.watched ? "watched" : null) : known;
+  };
+  return { isOwner, stateOf, set };
+}
+
 /** The Plot search form and its results. What was typed stays in this component and in one POST. */
 export function PlotSearch() {
   const [input, setInput] = useState(EMPTY);
@@ -79,14 +127,20 @@ export function PlotSearch() {
   const [slow, setSlow] = useState(false);
   const [outcome, setOutcome] = useState<PlotSearchOutcome | null>(null);
   const [results, setResults] = useState<{ description: string; matches: PlotMatch[] } | null>(null);
+  const [hideWatched, setHideWatched] = useState(false);
+  const owner = useOwnerStates(results?.matches);
   const [wait, startWait] = useCountdown();
   const hintId = useId();
   const form = useRef<HTMLFormElement>(null);
   const resultsSection = useRef<HTMLElement>(null);
+  const showResults = useRef(false);
 
-  // New results start below the form, on phones below the screen.
+  // New results start below the form, on phones below the screen. Coming back to this page runs
+  // effects again, and that must not move it.
   useEffect(() => {
-    if (results) resultsSection.current?.scrollIntoView({ block: "start" });
+    if (!showResults.current) return;
+    showResults.current = false;
+    resultsSection.current?.scrollIntoView({ block: "start" });
   }, [results]);
 
   useEffect(() => {
@@ -110,7 +164,10 @@ export function PlotSearch() {
     setOutcome(null);
     const next = await requestSearch(input);
     setOutcome(next);
-    if (next.ok) setResults({ description: input.description.trim(), matches: next.matches });
+    if (next.ok) {
+      showResults.current = true;
+      setResults({ description: input.description.trim(), matches: next.matches });
+    }
     if ("waitSeconds" in next && next.waitSeconds !== null) startWait(next.waitSeconds);
     setSearching(false);
   }
@@ -209,21 +266,87 @@ export function PlotSearch() {
         <Placeholders />
       ) : results ? (
         <section ref={resultsSection} aria-labelledby={`${hintId}-results`} className="scroll-mt-28 pt-4 sm:scroll-mt-16">
-          <h2 id={`${hintId}-results`} className="max-w-3xl font-serif text-2xl break-words text-foreground sm:text-3xl">
-            {results.matches.length === 0 ? "No films found" : `${results.matches.length} films`} for{" "}
-            <em className="text-muted">“{results.description}”</em>
-          </h2>
-          {results.matches.length === 0 ? (
-            <p className="mt-3 text-muted">Try fewer filters or other words.</p>
-          ) : (
-            <ol className="mt-8 max-w-3xl divide-y divide-rule">
-              {results.matches.map((film) => (
-                <Match key={film.tmdbId} film={film} />
-              ))}
-            </ol>
-          )}
+          <Results
+            headingId={`${hintId}-results`}
+            {...results}
+            owner={owner}
+            hideWatched={hideWatched}
+            onHideWatched={setHideWatched}
+          />
         </section>
       ) : null}
+    </>
+  );
+}
+
+function Results({
+  headingId,
+  description,
+  matches,
+  owner: { isOwner, stateOf, set },
+  hideWatched,
+  onHideWatched,
+}: {
+  headingId: string;
+  description: string;
+  matches: PlotMatch[];
+  owner: ReturnType<typeof useOwnerStates>;
+  hideWatched: boolean;
+  onHideWatched: (hide: boolean) => void;
+}) {
+  const { openMarkWatched } = useOwnerTools();
+  const act = useCardActions({
+    apply: ({ tmdbId }, action) => {
+      const before = matches.find((film) => film.tmdbId === tmdbId);
+      const state = before ? stateOf(before) : null;
+      set(tmdbId, action === "save" ? "saved" : "dismissed");
+      return () => set(tmdbId, state);
+    },
+    restore: (film, prior) => set(film.tmdbId, stateFrom(prior)),
+  });
+
+  const kept = matches.filter((film) => stateOf(film) !== "dismissed");
+  const shown = isOwner && hideWatched ? kept.filter((film) => stateOf(film) !== "watched") : kept;
+  const count = shown.length === 0 ? "No films" : shown.length === 1 ? "1 film" : `${shown.length} films`;
+
+  return (
+    <>
+      <h2 id={headingId} className="max-w-3xl font-serif text-2xl break-words text-foreground sm:text-3xl">
+        {count} for <em className="text-muted">“{description}”</em>
+      </h2>
+      {isOwner && kept.some((film) => stateOf(film) === "watched") ? (
+        <label className="mt-4 flex w-fit items-center gap-2.5 text-sm text-foreground">
+          <input
+            type="checkbox"
+            checked={hideWatched}
+            onChange={(event) => onHideWatched(event.target.checked)}
+            className="h-4 w-4 accent-foreground"
+          />
+          Hide watched
+        </label>
+      ) : null}
+      {shown.length === 0 ? (
+        <p className="mt-3 text-muted">
+          {matches.length === 0
+            ? "Try fewer filters or other words."
+            : kept.length > 0
+              ? "You've watched every film this search found."
+              : "You've gone through every film this search found."}
+        </p>
+      ) : (
+        <ol className="mt-8 max-w-3xl divide-y divide-rule">
+          {shown.map((film) => (
+            <Match
+              key={film.tmdbId}
+              film={film}
+              state={stateOf(film)}
+              onAct={isOwner ? act : null}
+              // Most films found this way were seen long ago, so the form starts with no date.
+              onWatched={(card) => openMarkWatched(card, { seenBefore: true })}
+            />
+          ))}
+        </ol>
+      )}
     </>
   );
 }
@@ -256,7 +379,18 @@ function Select({
 
 const ROW = "grid grid-cols-[5.5rem_1fr] gap-4 py-6 sm:grid-cols-[7rem_1fr] sm:gap-6";
 
-function Match({ film }: { film: PlotMatch }) {
+function Match({
+  film,
+  state,
+  onAct,
+  onWatched,
+}: {
+  film: PlotMatch;
+  state: OwnerState | null;
+  /** The Owner's actions; null for Visitors. */
+  onAct: ((film: RecCard, action: CardAction) => void) | null;
+  onWatched: (film: RecCard) => void;
+}) {
   const [open, setOpen] = useState(false);
   const href = `/film/${film.tmdbId}`;
   return (
@@ -273,8 +407,10 @@ function Match({ film }: { film: PlotMatch }) {
         </h3>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
           {film.year ?? "—"}
-          {film.watched ? (
-            <span className="rounded-full border border-rule px-2 py-0.5 text-xs text-foreground">Watched</span>
+          {state === "watched" || state === "saved" ? (
+            <span className="rounded-full border border-rule px-2 py-0.5 text-xs text-foreground">
+              {state === "watched" ? "Watched" : "Saved"}
+            </span>
           ) : null}
         </p>
         <blockquote className={`mt-3 text-sm leading-relaxed text-foreground ${open ? "" : "line-clamp-4"}`}>
@@ -286,7 +422,7 @@ function Match({ film }: { film: PlotMatch }) {
             onClick={() => setOpen(!open)}
             aria-expanded={open}
             aria-label={`${open ? "Show less" : "Show more"} of the plot of ${film.title}`}
-            className="underline underline-offset-4 hover:text-foreground"
+            className="min-h-6 underline underline-offset-4 hover:text-foreground"
           >
             {open ? "Show less" : "Show more"}
           </button>
@@ -300,6 +436,15 @@ function Match({ film }: { film: PlotMatch }) {
             Wikipedia
           </a>
         </p>
+        {onAct && state !== "watched" ? (
+          <CardActions
+            film={film}
+            saved={state === "saved"}
+            onAct={onAct}
+            onWatched={onWatched}
+            className="mt-3 gap-y-1 text-sm"
+          />
+        ) : null}
       </div>
     </li>
   );

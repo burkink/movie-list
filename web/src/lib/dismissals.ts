@@ -11,6 +11,9 @@ type AnyPgDatabase = PgDatabase<PgQueryResultHKT, any, any>;
 
 export type DismissalKind = "snooze" | "never";
 
+/** What the Owner has done with a Film. A Film is in one of these at a time. */
+export type OwnerState = "watched" | "saved" | "dismissed";
+
 /** How long "Not now" keeps a Film out of the rows. */
 export const SNOOZE_DAYS = 90;
 
@@ -115,6 +118,15 @@ export async function removeDismissal(database: AnyPgDatabase, ownerId: string, 
   return rows.length === 1;
 }
 
+/** Every Film the Owner has dismissed for now or for good: rows and Plot searches leave these out. */
+export async function fetchDismissedIds(database: AnyPgDatabase, ownerId: string): Promise<number[]> {
+  const rows = await database
+    .select({ tmdbId: dismissals.tmdbId })
+    .from(dismissals)
+    .where(and(eq(dismissals.userId, ownerId), activeDismissal));
+  return rows.map((r) => r.tmdbId);
+}
+
 /** Current Snoozes and Not interested Films, most recent first. Expired Snoozes are left out. */
 export async function fetchDismissed(database: AnyPgDatabase, ownerId: string): Promise<DismissedFilm[]> {
   const rows = await database
@@ -133,15 +145,16 @@ export async function fetchDismissed(database: AnyPgDatabase, ownerId: string): 
   return rows.map((r) => ({ ...r, until: r.until?.toISOString() ?? null }));
 }
 
-/**
- * Of these Films, the ones the Owner has acted on since they were recommended: watched, saved
- * or currently dismissed. The Owner's view of a row hides them until the next Refresh.
- */
-export async function fetchActedOn(database: AnyPgDatabase, ownerId: string, tmdbIds: number[]): Promise<number[]> {
-  if (tmdbIds.length === 0) return [];
+/** What the Owner has done with each of these Films. Those they haven't acted on are left out. */
+export async function fetchOwnerStates(
+  database: AnyPgDatabase,
+  ownerId: string,
+  tmdbIds: number[],
+): Promise<Map<number, OwnerState>> {
+  if (tmdbIds.length === 0) return new Map();
   const [owned, dismissed] = await Promise.all([
     database
-      .select({ tmdbId: userFilms.tmdbId })
+      .select({ tmdbId: userFilms.tmdbId, status: userFilms.status })
       .from(userFilms)
       .where(and(eq(userFilms.userId, ownerId), inArray(userFilms.tmdbId, tmdbIds))),
     database
@@ -149,8 +162,19 @@ export async function fetchActedOn(database: AnyPgDatabase, ownerId: string, tmd
       .from(dismissals)
       .where(and(eq(dismissals.userId, ownerId), inArray(dismissals.tmdbId, tmdbIds), activeDismissal)),
   ]);
-  const acted = new Set([...owned, ...dismissed].map((r) => r.tmdbId));
-  return tmdbIds.filter((id) => acted.has(id));
+  return new Map<number, OwnerState>([
+    ...dismissed.map((r) => [r.tmdbId, "dismissed"] as const),
+    ...owned.map((r) => [r.tmdbId, r.status === "watched" ? "watched" : "saved"] as const),
+  ]);
+}
+
+/**
+ * Of these Films, the ones the Owner has acted on since they were recommended: watched, saved
+ * or currently dismissed. The Owner's view of a row hides them until the next Refresh.
+ */
+export async function fetchActedOn(database: AnyPgDatabase, ownerId: string, tmdbIds: number[]): Promise<number[]> {
+  const states = await fetchOwnerStates(database, ownerId, tmdbIds);
+  return tmdbIds.filter((id) => states.has(id));
 }
 
 const isIso = (v: unknown): v is string => typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v));

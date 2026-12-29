@@ -181,6 +181,32 @@ describe("POST /api/plot-search", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).exclude_tmdb_ids).toEqual([]);
   });
 
+  it("leaves out what the Owner dismissed, for the Owner only", async () => {
+    for (const id of [100, 101, 102, 103]) await pg.query("insert into films (tmdb_id, title) values ($1, 'x')", [id]);
+    await pg.query(
+      `insert into dismissals (user_id, tmdb_id, kind, until) values
+        ($1, 100, 'never', null), ($1, 101, 'snooze', now() + interval '1 day'),
+        ($1, 102, 'snooze', now() - interval '1 day'), ('other', 103, 'never', null)`,
+      [OWNER],
+    );
+    const excluded = () => JSON.parse(fetchMock.mock.lastCall![1].body).exclude_tmdb_ids.sort();
+
+    await post(search, COOKIE);
+    expect(excluded()).toEqual([100, 101]); // the ended Snooze lets its film back in
+    getSession.mockResolvedValue({ user: { githubId: "1" } });
+    await matchesOf(await post(search, COOKIE));
+    expect(excluded()).toEqual([]);
+  });
+
+  it("sends the Owner nothing private with the films either", async () => {
+    await pg.query("insert into films (tmdb_id, title) values (100, 'x')");
+    await pg.query("insert into user_films (user_id, tmdb_id, status) values ($1, 100, 'watchlist')", [OWNER]);
+    const { matches } = await matchesOf(await post(search, COOKIE));
+    expect(Object.keys(matches[0]).sort()).toEqual(
+      ["articleUrl", "passage", "posterPath", "title", "tmdbId", "watched", "year"], // no "saved"
+    );
+  });
+
   it("makes the next Visitor wait, without calling the API", async () => {
     await post();
     fetchMock.mockClear();

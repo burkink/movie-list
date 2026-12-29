@@ -3,7 +3,8 @@
 import { and, desc, eq, inArray, not, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { dismissals, films, recBatches, recItems, userFilms } from "@/db/schema";
+import { films, recBatches, recItems, userFilms } from "@/db/schema";
+import { fetchDismissedIds } from "@/lib/dismissals";
 import { isStale } from "@/lib/film-freshness";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- works with any Postgres driver
@@ -63,15 +64,7 @@ export async function fetchExclusions(
 ): Promise<{ excluded: Set<number>; recentlyShown: Set<number> }> {
   const [owned, dismissed, recent] = await Promise.all([
     database.select({ tmdbId: userFilms.tmdbId }).from(userFilms).where(eq(userFilms.userId, ownerId)),
-    database
-      .select({ tmdbId: dismissals.tmdbId })
-      .from(dismissals)
-      .where(
-        and(
-          eq(dismissals.userId, ownerId),
-          sql`(${dismissals.kind} = 'never' or ${dismissals.until} > now())`,
-        ),
-      ),
+    fetchDismissedIds(database, ownerId),
     database
       .select({ tmdbId: recItems.tmdbId })
       .from(recItems)
@@ -88,7 +81,7 @@ export async function fetchExclusions(
       ),
   ]);
   return {
-    excluded: new Set([...owned, ...dismissed].map((r) => r.tmdbId)),
+    excluded: new Set([...owned.map((r) => r.tmdbId), ...dismissed]),
     recentlyShown: new Set(recent.map((r) => r.tmdbId)),
   };
 }
