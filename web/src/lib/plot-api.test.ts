@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PLOT_API_TIMEOUT_MS, PlotApiError, requestCandidates } from "./plot-api";
+import { fetchPlotIndexVersion, PLOT_API_TIMEOUT_MS, PlotApiError, requestCandidates } from "./plot-api";
 import type { PlotSearchInput } from "./plot-search";
 
 const SECRET = "s3cret-value";
@@ -101,5 +101,22 @@ describe("requestCandidates", () => {
   ])("refuses an answer of the wrong shape: %j", async (body) => {
     fetchMock.mockResolvedValue(Response.json(body));
     expect(await failure()).toBe("the search service failed");
+  });
+});
+
+describe("fetchPlotIndexVersion", () => {
+  it("reads the live index's version, without the secret", async () => {
+    fetchMock.mockResolvedValue(Response.json({ status: "ok", plot_index_version: "2026-12-27" }));
+    expect(await fetchPlotIndexVersion()).toBe("2026-12-27");
+    const [url, init] = fetchMock.mock.lastCall!;
+    expect(String(url)).toBe("https://api.example.test/health");
+    expect(JSON.stringify(init)).not.toContain(SECRET);
+  });
+
+  it("fails when the API is down or has no index", async () => {
+    for (const answer of [new Response(null, { status: 503 }), Response.json({ status: "ok" })]) {
+      fetchMock.mockResolvedValue(answer);
+      await expect(fetchPlotIndexVersion()).rejects.toThrow(PlotApiError);
+    }
   });
 });

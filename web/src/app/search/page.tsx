@@ -1,16 +1,31 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { PlotSearch } from "@/components/plot-search";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
+import { db } from "@/db";
+import { fetchReadyExamples } from "@/lib/plot-examples";
 import { usesGemini } from "@/lib/plot-gemini";
 
 export const metadata: Metadata = {
   title: "Plot search · Movie List",
   description: "Find a film by describing its plot.",
 };
+
+/**
+ * Read for each visit, so the examples show as soon as the daily job has prepared them. Without the
+ * database the page has no examples.
+ */
+async function readyExamples(): Promise<string[]> {
+  await connection();
+  return fetchReadyExamples(db()).catch((error: unknown) => {
+    console.error("Plot examples: the list failed:", error instanceof Error ? error.name : "unknown error");
+    return [];
+  });
+}
 
 /** Where a search goes. Google is named only where Gemini is used (plot-search spec §6). */
 async function SearchNote() {
@@ -36,6 +51,7 @@ export default function PlotSearchPage() {
           </p>
         </div>
         <PlotSearch
+          examples={readyExamples()}
           note={
             <Suspense>
               <SearchNote />

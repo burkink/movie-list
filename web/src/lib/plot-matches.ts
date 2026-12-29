@@ -16,6 +16,32 @@ type AnyPgDatabase = PgDatabase<PgQueryResultHKT, any, any>;
 /** TMDB requests at a time. A search needs up to 30 at once, and TMDB allows about 40 a second. */
 const TMDB_CONCURRENCY = 8;
 
+type Card = Pick<PlotMatch, "tmdbId" | "title" | "year" | "posterPath" | "watched">;
+
+/** What the page shows of each stored Film, by TMDB ID. */
+export async function fetchCards(
+  database: AnyPgDatabase,
+  ownerId: string,
+  tmdbIds: readonly number[],
+): Promise<Map<number, Card>> {
+  const rows = await database
+    .select({
+      tmdbId: films.tmdbId,
+      title: films.title,
+      year: films.year,
+      posterPath: films.posterPath,
+      status: userFilms.status,
+    })
+    .from(films)
+    // Only the status "watched" is asked for: the Watchlist is the Owner's alone.
+    .leftJoin(
+      userFilms,
+      and(eq(userFilms.tmdbId, films.tmdbId), eq(userFilms.userId, ownerId), eq(userFilms.status, "watched")),
+    )
+    .where(inArray(films.tmdbId, [...tmdbIds]));
+  return new Map(rows.map(({ status, ...card }) => [card.tmdbId, { ...card, watched: status === "watched" }]));
+}
+
 /**
  * The best `count` candidates that have a film page, in the API's order. Films without stored details
  * get them from TMDB first. The next candidate takes the place of one that TMDB no longer has or
@@ -53,33 +79,15 @@ export async function findMatches(
       else gone.add(needed[i]);
     }
 
-    const rows = await database
-      .select({
-        tmdbId: films.tmdbId,
-        title: films.title,
-        year: films.year,
-        posterPath: films.posterPath,
-        status: userFilms.status,
-      })
-      .from(films)
-      // Only the status "watched" is asked for: the Watchlist is the Owner's alone.
-      .leftJoin(
-        userFilms,
-        and(eq(userFilms.tmdbId, films.tmdbId), eq(userFilms.userId, ownerId), eq(userFilms.status, "watched")),
-      )
-      .where(
-        inArray(
-          films.tmdbId,
-          batch.map((c) => c.tmdbId),
-        ),
-      );
-    const stored = new Map(rows.map((r) => [r.tmdbId, r]));
+    const stored = await fetchCards(
+      database,
+      ownerId,
+      batch.map((c) => c.tmdbId),
+    );
     for (const { tmdbId, passage, articleUrl } of batch) {
-      const film = stored.get(tmdbId); // details older than 5 months still do when TMDB is down
-      if (film && !gone.has(tmdbId)) {
-        const { status, ...card } = film;
-        matches.push({ ...card, watched: status === "watched", reason: null, passage, articleUrl });
-      } else if (unanswered.has(tmdbId)) failed += 1;
+      const card = stored.get(tmdbId); // details older than 5 months still do when TMDB is down
+      if (card && !gone.has(tmdbId)) matches.push({ ...card, reason: null, passage, articleUrl });
+      else if (unanswered.has(tmdbId)) failed += 1;
     }
   }
   return { matches, fetched, failed };

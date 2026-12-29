@@ -94,7 +94,7 @@ Everything runs on free plans; the only card on file is Google's.
 
 | Service | Used for | Setup |
 | --- | --- | --- |
-| Vercel Hobby | The site and its daily job | Project with root `web/`; variables in [`web/.env.example`](web/.env.example) |
+| Vercel Hobby | The site and its daily jobs | Project with root `web/`; variables in [`web/.env.example`](web/.env.example) |
 | Neon Free | Postgres | A production and a dev branch, plus a separate empty project for the browser test |
 | Google Cloud Run and Artifact Registry | The API and its images | `./scripts/setup_gcp.sh` walks through it, with a $1 budget alert |
 | GitHub Actions | CI, training, deploys | Variables `GCP_*` and `NEON_E2E_PROJECT_ID`; secrets `REC_API_SECRET`, `TMDB_API_KEY`, `NEON_E2E_API_KEY` |

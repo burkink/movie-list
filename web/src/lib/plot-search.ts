@@ -8,6 +8,19 @@ export const DESCRIPTION_MAX = 300;
 /** Films on the page, out of the 30 candidates the API finds. */
 export const MATCHES = 15;
 
+/**
+ * Searches anyone can open without using up a real one. A new one appears on the page once the daily
+ * job has prepared it (lib/plot-examples.ts).
+ */
+export const PLOT_EXAMPLES: readonly string[] = [
+  "Someone relives the same day",
+  "Heist with a twist ending",
+  "The narrator can't be trusted",
+  "Romance in New York in winter, a twist but a happy ending",
+  "A magic spell that goes wrong",
+  "Lonely person falls in love with an AI",
+];
+
 // The filters the page offers, taken from the Plot index. Languages have at least 40 films in it.
 export const PLOT_DECADES = Array.from({ length: 14 }, (_, i) => 2020 - i * 10);
 

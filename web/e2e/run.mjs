@@ -22,6 +22,7 @@ const env = {
   GITHUB_CLIENT_SECRET: "not-used",
   REC_API_URL: "http://localhost:3101",
   REC_API_SECRET: random(),
+  CRON_SECRET: random(),
   GEMINI_API_URL: "http://localhost:3101/gemini",
   GEMINI_API_KEY: random(),
 };

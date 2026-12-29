@@ -29,6 +29,13 @@
       "when": 1798539285213,
       "tag": "0003_plot_search_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798554980246,
+      "tag": "0004_plot_examples",
+      "breakpoints": true
     }
   ]
 }
