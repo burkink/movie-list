@@ -4,6 +4,9 @@
 
 Reads `catalogue.jsonl` and writes the four files of `plot_search.index` to `index/<model name>`. The embedding model
 is downloaded once, to `models/`. Vectors are kept in `vectors.sqlite`, so only new or changed plots are embedded again.
+
+With `--live` the new index is the live one plus the catalogue's films. The live films keep their plots, themes and
+vectors; only their numbers of Wikipedia languages, which the popularity boost uses, are updated.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
 import sqlite3
 from collections import Counter
 from collections.abc import Callable
@@ -21,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from plot_search.build import labels, models
-from plot_search.build.catalogue import CATALOGUE_FILE
+from plot_search.build.catalogue import CATALOGUE_FILE, LANGUAGES_FILE
 from plot_search.build.fetch import new_client
 from plot_search.build.passages import split
 from plot_search.embedding import Embedder
@@ -95,7 +99,7 @@ def embed(texts: list[str], embedder: Embedder, cache: VectorCache, log: Callabl
             known |= new
             new = {}
             log(f"  embedded {at + len(batch):,} of {len(missing):,}")
-    return np.stack([known[key] for key in keys])
+    return np.stack([known[key] for key in keys]) if keys else np.empty((0, 0), np.float32)
 
 
 def to_int8(vectors: np.ndarray) -> np.ndarray:
@@ -103,12 +107,26 @@ def to_int8(vectors: np.ndarray) -> np.ndarray:
     return np.round(vectors * (127 / np.abs(vectors).max())).astype(np.int8)
 
 
+def append_int8(old: np.ndarray, vectors: np.ndarray) -> np.ndarray:
+    """The old vectors with the new ones after them, in the scale of the old."""
+    if not len(vectors):
+        return old
+    # Every vector had length 1 before it was scaled, so the length of the old ones is their scale.
+    scale = np.median(np.linalg.norm(old.astype(np.float32), axis=1))
+    return np.concatenate([old, np.clip(np.round(vectors * scale), -127, 127).astype(np.int8)])
+
+
 def write_plots(path: Path, films: list[dict], passages: list[tuple[int, int, int]], themes: list[str]) -> None:
+    """Add films to the database, which is created if it isn't there. `themes` holds all themes, old ones first."""
     theme_ids = {theme: i for i, theme in enumerate(themes)}
     film_themes = [labels.themes(film["categories"]) for film in films]
-    path.unlink(missing_ok=True)
+    is_new = not path.exists()
     with closing(sqlite3.connect(path)) as db:
-        db.executescript(TABLES)
+        if is_new:
+            db.executescript(TABLES)
+        first_film, first_passage, first_theme = (
+            db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] for table in ("films", "passages", "themes")
+        )
         rows = [
             (
                 *(film[k] for k in ("tmdb_id", "title", "year", "article", "revision", "wikipedia_languages")),
@@ -121,23 +139,40 @@ def write_plots(path: Path, films: list[dict], passages: list[tuple[int, int, in
         ]
         with db:
             db.executemany(
-                "INSERT INTO films VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", ((i, *r) for i, r in enumerate(rows))
+                "INSERT INTO films VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ((i, *row) for i, row in enumerate(rows, first_film)),
             )
-            db.executemany("INSERT INTO passages VALUES (?, ?, ?, ?)", ((i, *p) for i, p in enumerate(passages)))
-            db.executemany("INSERT INTO themes VALUES (?, ?)", enumerate(themes))
+            db.executemany(
+                "INSERT INTO passages VALUES (?, ?, ?, ?)",
+                ((i, first_film + film, start, stop) for i, (film, start, stop) in enumerate(passages, first_passage)),
+            )
+            db.executemany("INSERT INTO themes VALUES (?, ?)", enumerate(themes[first_theme:], first_theme))
             texts = (
                 (i, f"{film['title']} {film['plot']}", "; ".join(named))
-                for i, (film, named) in enumerate(zip(films, film_themes, strict=True))
+                for i, (film, named) in enumerate(zip(films, film_themes, strict=True), first_film)
             )
             db.executemany("INSERT INTO keywords (rowid, plot, themes) VALUES (?, ?, ?)", texts)
             db.execute("INSERT INTO keywords (keywords) VALUES ('optimize')")
         db.execute("VACUUM")
 
 
-def describe(films: list[dict], passages: int, themes: int, model: models.EmbeddingModel, now: datetime) -> dict:
-    genres = Counter(genre for film in films for genre in labels.genres(film["genres"]))
-    languages = Counter(code for film in films for code in labels.languages(film["languages"]))
-    decades = Counter(film["year"] // 10 * 10 for film in films if film["year"])
+def settings_of(model: models.EmbeddingModel) -> dict:
+    return {
+        "model": model.name,
+        "model_commit": model.commit,
+        "model_sha256": model.sha256,
+        "passage_tokens": PASSAGE_TOKENS,
+        "overlap_tokens": OVERLAP_TOKENS,
+    }
+
+
+def describe(plots: Path, model: models.EmbeddingModel, now: datetime) -> dict:
+    with closing(sqlite3.connect(plots)) as db:
+        films = db.execute("SELECT genres, languages, year FROM films").fetchall()
+        passages, themes = (db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("passages", "themes"))
+    genres = Counter(genre for row in films for genre in json.loads(row[0]))
+    languages = Counter(code for row in films for code in json.loads(row[1]))
+    decades = Counter(row[2] // 10 * 10 for row in films if row[2])
     return {
         # With the time, so a second build on one day is a version of its own.
         "version": f"{now:%Y-%m-%d-%H%M}-{model.name}",
@@ -149,13 +184,7 @@ def describe(films: list[dict], passages: int, themes: int, model: models.Embedd
         "genres": dict(sorted(genres.items())),
         "languages": dict(languages.most_common()),
         "decades": dict(sorted(decades.items())),
-        "settings": {
-            "model": model.name,
-            "model_commit": model.commit,
-            "model_sha256": model.sha256,
-            "passage_tokens": PASSAGE_TOKENS,
-            "overlap_tokens": OVERLAP_TOKENS,
-        },
+        "settings": settings_of(model),
     }
 
 
@@ -167,7 +196,19 @@ def build(
     out: Path,
     now: datetime,
     log: Callable[[str], None] = print,
+    live: Path | None = None,
+    wikipedia_languages: dict[int, int] | None = None,
 ) -> dict:
+    """An index of the films. With `live`, that index plus the films, and its films' numbers of languages updated."""
+    old_themes: list[str] = []
+    if live:
+        if live.resolve() == out.resolve():
+            raise ValueError("The live index would be overwritten: give it a folder of its own")
+        meta = json.loads((live / META_FILE).read_text(encoding="utf-8"))
+        if meta["settings"] != settings_of(model):
+            raise ValueError(f"Index {meta['version']} was built with other settings, so films can't be added to it")
+        with closing(sqlite3.connect(live / PLOTS_FILE)) as db:
+            old_themes = [name for (name,) in db.execute("SELECT name FROM themes ORDER BY id")]
     passages = [
         (row, start, stop)
         for row, film in enumerate(films)
@@ -175,16 +216,25 @@ def build(
     ]
     log(f"{len(films):,} films in {len(passages):,} passages")
     vectors = embed([passage_text(films[row], start, stop) for row, start, stop in passages], embedder, cache, log)
-    themes = sorted({theme for film in films for theme in labels.themes(film["categories"])})
+    themes = sorted({theme for film in films for theme in labels.themes(film["categories"])} - set(old_themes))
     log(f"{len(themes):,} themes")
     theme_vectors = embed([theme_text(theme) for theme in themes], embedder, cache, log)
     out.mkdir(parents=True, exist_ok=True)
-    meta = describe(films, len(passages), len(themes), model, now)
     # Without its description the folder can't be loaded, so a build that stops halfway isn't mistaken for an index.
     (out / META_FILE).unlink(missing_ok=True)
-    np.save(out / VECTORS_FILE, to_int8(vectors))
-    np.save(out / THEMES_FILE, to_int8(theme_vectors))
-    write_plots(out / PLOTS_FILE, films, passages, themes)
+    (out / PLOTS_FILE).unlink(missing_ok=True)
+    if live:
+        np.save(out / VECTORS_FILE, append_int8(np.load(live / VECTORS_FILE), vectors))
+        np.save(out / THEMES_FILE, append_int8(np.load(live / THEMES_FILE), theme_vectors))
+        shutil.copyfile(live / PLOTS_FILE, out / PLOTS_FILE)
+        with closing(sqlite3.connect(out / PLOTS_FILE)) as db, db:
+            counts = [(count, tmdb_id) for tmdb_id, count in (wikipedia_languages or {}).items()]
+            db.executemany("UPDATE films SET wikipedia_languages = ? WHERE tmdb_id = ?", counts)
+    else:
+        np.save(out / VECTORS_FILE, to_int8(vectors))
+        np.save(out / THEMES_FILE, to_int8(theme_vectors))
+    write_plots(out / PLOTS_FILE, films, passages, old_themes + themes)
+    meta = describe(out / PLOTS_FILE, model, now)
     (out / META_FILE).write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return meta
 
@@ -194,6 +244,7 @@ def main() -> None:
     parser.add_argument("--data", type=Path, default=Path("data/plot-search"), help="folder with the catalogue")
     parser.add_argument("--model", choices=models.MODELS, default=models.SMALL.name)
     parser.add_argument("--threads", type=int, default=0, help="CPU cores to use; 0 is all of them")
+    parser.add_argument("--live", type=Path, metavar="FOLDER", help="add the catalogue's films to this index")
     args = parser.parse_args()
 
     def log(message: str) -> None:
@@ -202,13 +253,15 @@ def main() -> None:
     model = models.MODELS[args.model]
     with (args.data / CATALOGUE_FILE).open(encoding="utf-8") as lines:
         films = [json.loads(line) for line in lines]
+    languages = json.loads((args.data / LANGUAGES_FILE).read_text(encoding="utf-8")) if args.live else {}
     with new_client() as client:
         embedder = Embedder(models.download(client, model, args.data / "models"), args.threads)
     out = args.data / "index" / model.name
     with closing(VectorCache(args.data / VECTOR_CACHE_FILE, model)) as cache:
-        meta = build(films, model, embedder, cache, out, datetime.now(UTC), log)
+        counts = {int(tmdb_id): count for tmdb_id, count in languages.items()}
+        meta = build(films, model, embedder, cache, out, datetime.now(UTC), log, args.live, counts)
     size = sum(file.stat().st_size for file in out.iterdir()) / 1e6
-    log(f"Wrote {meta['version']} to {out}: {size:.0f} MB")
+    log(f"Wrote {meta['version']} to {out}: {meta['films']:,} films, {size:.0f} MB")
 
 
 if __name__ == "__main__":

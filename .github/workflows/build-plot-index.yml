@@ -1,12 +1,17 @@
 name: Build plot index
 
-# Builds the film catalogue and the Plot index, publishes them as a GitHub Release, then deploys the API with it.
+# Adds the films the live Plot index doesn't have yet, publishes the result as a GitHub Release, then deploys the API
+# with it. The films it has stay as they are; "rebuild" reads all of them again.
 # The site starts it on the 1st of each month (web/vercel.json), and it can be run by hand. An index that is worse than
 # the live one is not published, so the live one stays. Only Wikipedia, Wikidata and the site's public Watched list are
 # read: no TMDB or MovieLens content.
 on:
   workflow_dispatch:
     inputs:
+      rebuild:
+        description: Build everything from scratch instead of adding new films (2 to 3 hours)
+        type: boolean
+        default: false
       compare:
         description: Stop if it finds fewer test films than the live index, or has over 5% fewer films
         type: boolean
@@ -46,19 +51,19 @@ jobs:
         exit 1
 
     - name: Sign in to Google Cloud
-      if: inputs.compare && vars.GCP_PROJECT_ID != ''
+      if: (inputs.compare || !inputs.rebuild) && vars.GCP_PROJECT_ID != ''
       uses: google-github-actions/auth@v3
       with:
         workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
         service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
     - uses: google-github-actions/setup-gcloud@v3
-      if: inputs.compare && vars.GCP_PROJECT_ID != ''
+      if: (inputs.compare || !inputs.rebuild) && vars.GCP_PROJECT_ID != ''
 
-    # Without a live API or index there is nothing to compare with, and the version stays empty.
+    # Without a live API or index everything is built from scratch, and there is nothing to compare with.
     - name: Ask the live API for its index
       id: live
-      if: inputs.compare && vars.GCP_PROJECT_ID != ''
+      if: (inputs.compare || !inputs.rebuild) && vars.GCP_PROJECT_ID != ''
       env:
         PROJECT: ${{ vars.GCP_PROJECT_ID }}
       run: |
@@ -66,7 +71,7 @@ jobs:
           --filter "metadata.name=movie-list-api" --format 'value(status.url)')
         [ -n "$url" ] || exit 0
         if ! health=$(curl -fsS --retry 5 --retry-all-errors --max-time 60 "$url/health"); then
-          echo "::error::The live API doesn't answer, so its Plot index is unknown. Run this by hand without the comparison."
+          echo "::error::The live API doesn't answer, so its Plot index is unknown. Run this by hand with a rebuild and without the comparison."
           exit 1
         fi
         echo "version=$(jq -r '.plot_index_version // empty' <<< "$health")" >> "$GITHUB_OUTPUT"
@@ -75,7 +80,8 @@ jobs:
     name: Build, test and publish the index
     needs: live
     runs-on: ubuntu-latest
-    # Reading Wikipedia takes about an hour and embedding all plots another. Both go on where a failed run stopped.
+    # Adding a month's films takes about 20 minutes. From scratch, reading Wikipedia takes about an hour and embedding all
+    # plots another. Both go on where a failed run stopped.
     timeout-minutes: 300
     permissions:
       contents: write
@@ -118,22 +124,31 @@ jobs:
     - name: Install the build's dependencies
       run: uv sync --locked --no-dev --package plot-search --extra build
 
-    - name: Build the catalogue
+    - name: Find the films
+      env:
+        ADD: ${{ !inputs.rebuild && needs.live.outputs.index_version != '' }}
       run: |
-        uv run --no-sync python -m plot_search.build.catalogue --out "$DATA"
-        { echo '### Catalogue'; echo '```json'; jq 'del(.settings)' "$DATA/catalogue.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        live=()
+        [ "$ADD" != true ] || live=(--live "$DATA/live")
+        uv run --no-sync python -m plot_search.build.catalogue --out "$DATA" "${live[@]}"
+        { echo '### Films'; echo '```json'; jq 'del(.settings)' "$DATA/catalogue.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Build the index
-      run: uv run --no-sync python -m plot_search.build.index --data "$DATA" --model "$EMBEDDING_MODEL"
+      env:
+        ADD: ${{ !inputs.rebuild && needs.live.outputs.index_version != '' }}
+      run: |
+        live=()
+        [ "$ADD" != true ] || live=(--live "$DATA/live")
+        uv run --no-sync python -m plot_search.build.index --data "$DATA" --model "$EMBEDDING_MODEL" "${live[@]}"
 
     # Fails when too few of the expected films are found, or when the index is worse than the live one. That stops the
     # publishing and the deploy.
     - name: Run the test searches
       env:
-        LIVE_VERSION: ${{ needs.live.outputs.index_version }}
+        COMPARE: ${{ inputs.compare && needs.live.outputs.index_version != '' }}
       run: |
         live=()
-        [ -z "$LIVE_VERSION" ] || live=(--live "$DATA/live")
+        [ "$COMPARE" != true ] || live=(--live "$DATA/live")
         echo '### Test searches' >> "$GITHUB_STEP_SUMMARY"
         echo '```' >> "$GITHUB_STEP_SUMMARY"
         status=0
