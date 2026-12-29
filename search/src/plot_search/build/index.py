@@ -139,7 +139,8 @@ def describe(films: list[dict], passages: int, themes: int, model: models.Embedd
     languages = Counter(code for film in films for code in labels.languages(film["languages"]))
     decades = Counter(film["year"] // 10 * 10 for film in films if film["year"])
     return {
-        "version": f"{now:%Y-%m-%d}-{model.name}",
+        # With the time, so a second build on one day is a version of its own.
+        "version": f"{now:%Y-%m-%d-%H%M}-{model.name}",
         "built_at": now.isoformat(timespec="seconds"),
         "films": len(films),
         "passages": passages,

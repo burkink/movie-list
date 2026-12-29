@@ -1,6 +1,6 @@
 # Spec: Plot search
 
-Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Tickets 01 and 02 are done and ticket 03 is in review; nothing is on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
+Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Tickets 01 to 03 are done and ticket 04 is in progress; nothing is on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
 
 ## 1. Goals and non-goals
 
@@ -98,8 +98,8 @@ The build reads Watched films from the site's public `/api/watched`. It does not
 ### 5.3 Where it lives
 
 - GitHub Actions builds the index and publishes it as a versioned GitHub Release. Wikipedia text may be redistributed under CC BY-SA with attribution, so this can be public, unlike the MovieLens model.
-- The API image copies the index and the embedding model in at build time, as it does with the ALS model ([ADR 0004](../../docs/adr/0004-model-baked-into-api-image.md)).
-- **To check in step 2:** Artifact Registry's free 0.5 GB. A rough estimate with `bge-small` is close to the limit with two versions kept. If it goes over, keep one API version.
+- The API image copies the index and the embedding model in at build time, as it does with the ALS model ([ADR 0006](../../docs/adr/0006-plot-index-as-a-public-release.md)). A deploy keeps the live index unless it is told otherwise.
+- **To check after the first deploy:** Artifact Registry's free 0.5 GB. The image is about 230 MB compressed. Two versions should take about 340 MB with the same index and 420 MB with different ones, the model image included. If it goes over, keep one API version.
 
 ### 5.4 Updates
 

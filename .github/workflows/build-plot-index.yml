@@ -1,0 +1,122 @@
+name: Build plot index
+
+# Builds the film catalogue and the Plot index, publishes them as a GitHub Release, then deploys the API with it.
+# Run by hand. Only Wikipedia, Wikidata and the site's public Watched list are read: no TMDB or MovieLens content.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-plot-index
+
+# Naming bash turns on pipefail, so a failure inside a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  DATA: data/plot-search
+  EMBEDDING_MODEL: bge-small-en-v1.5
+
+jobs:
+  build:
+    name: Build, test and publish the index
+    runs-on: ubuntu-latest
+    # Reading Wikipedia takes about an hour and embedding all plots another. Both go on where a failed run stopped.
+    timeout-minutes: 300
+    permissions:
+      contents: write
+    outputs:
+      index_version: ${{ steps.publish.outputs.version }}
+
+    steps:
+    - name: Check the branch
+      if: github.ref != 'refs/heads/main'
+      run: |
+        echo "::error::Run this from main. Google Cloud refuses other branches, so the index would be published but not deployed."
+        exit 1
+
+    - uses: actions/checkout@v4
+      with:
+        # This job may write to the repository, so the token is given only to the step that publishes.
+        persist-credentials: false
+
+    - name: Restore Wikipedia's answers and the vectors
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ${{ env.DATA }}/cache.sqlite
+          ${{ env.DATA }}/vectors.sqlite
+        key: plot-index-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: plot-index-
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: true
+
+    - name: Install the build's dependencies
+      run: uv sync --locked --no-dev --package plot-search --extra build
+
+    - name: Build the catalogue
+      run: |
+        uv run --no-sync python -m plot_search.build.catalogue --out "$DATA"
+        { echo '### Catalogue'; echo '```json'; jq 'del(.settings)' "$DATA/catalogue.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Build the index
+      run: uv run --no-sync python -m plot_search.build.index --data "$DATA" --model "$EMBEDDING_MODEL"
+
+    # Fails when too few of the expected films are found, which stops the publishing and the deploy.
+    - name: Run the test searches
+      run: |
+        echo '### Test searches' >> "$GITHUB_STEP_SUMMARY"
+        echo '```' >> "$GITHUB_STEP_SUMMARY"
+        status=0
+        uv run --no-sync python -m plot_search.build.evaluate --data "$DATA" --model "$EMBEDDING_MODEL" 2>&1 \
+          | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+        echo '```' >> "$GITHUB_STEP_SUMMARY"
+        exit "$status"
+
+    - name: Save Wikipedia's answers and the vectors
+      if: always() && hashFiles(format('{0}/cache.sqlite', env.DATA)) != ''
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          ${{ env.DATA }}/cache.sqlite
+          ${{ env.DATA }}/vectors.sqlite
+        key: plot-index-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Publish the index
+      id: publish
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        index="$DATA/index/$EMBEDDING_MODEL"
+        version=$(jq -er .version "$index/index.json")
+        cp search/ATTRIBUTION.md "$index/"
+        tar -czf plot-index.tar.gz -C "$index" index.json plots.sqlite themes.npy vectors.npy ATTRIBUTION.md
+        sha256sum plot-index.tar.gz > plot-index.tar.gz.sha256
+        {
+          jq -r '"The films, plots and vectors that Plot search runs against: \(.films) films."' "$index/index.json"
+          echo
+          tail -n +3 search/ATTRIBUTION.md
+        } > notes.md
+        gh release create "plot-index-$version" plot-index.tar.gz plot-index.tar.gz.sha256 search/ATTRIBUTION.md \
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Plot index $version" --notes-file notes.md
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "Published plot-index-$version ($(du -h plot-index.tar.gz | cut -f1))." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy
+    needs: build
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-api.yml
+    with:
+      model_version: latest
+      index_version: ${{ needs.build.outputs.index_version }}
+    secrets:
+      REC_API_SECRET: ${{ secrets.REC_API_SECRET }}

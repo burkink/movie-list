@@ -100,7 +100,7 @@ def test_any_text_is_safe(index, description):
 
 
 def test_describes_itself(index, make_index):
-    assert index.version == "2026-01-01-bge-small-en-v1.5"
+    assert index.version == "2026-01-01-0000-bge-small-en-v1.5"
     assert index.meta["films"] == 5
     assert index.meta["themes"] == 3
     assert index.meta["genres"] == {"Comedy": 1, "Crime": 2, "Drama": 1, "Romance": 1}
