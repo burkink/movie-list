@@ -23,3 +23,4 @@
 - **A watched film has no buttons**, because dismissing or saving it is refused. A saved film has no Save button. It can be taken off the Watchlist with Undo or in the Watchlist section.
 - **Fixed from ticket 05:** coming back to the page jumped to the top of the results. It now keeps its place.
 - **Tried as the Owner** in a browser against the dev database and the live API: every button with Undo, and "Hide watched". After dismissing a film, the same search left it out and still gave 15.
+- **Undo always means the last action.** Right after a second action, the message still offered Undo for the first one, here and in the recommendation rows. The browser test found it. A new action now removes the old Undo at once.

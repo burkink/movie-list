@@ -416,7 +416,7 @@ function Match({
         <blockquote className={`mt-3 text-sm leading-relaxed text-foreground ${open ? "" : "line-clamp-4"}`}>
           {film.passage}
         </blockquote>
-        <p className="mt-2 flex flex-wrap gap-x-4 text-sm text-muted">
+        <p className="mt-2 flex flex-wrap items-baseline gap-x-4 text-sm text-muted">
           <button
             type="button"
             onClick={() => setOpen(!open)}

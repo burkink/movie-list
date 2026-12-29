@@ -75,12 +75,14 @@ test("the Owner saves and dismisses films from a plot search", async ({ page }) 
 
   await page.getByRole("button", { name: "Save Groundhog Day to the Watchlist" }).click();
   await expect(groundhogDay.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved Groundhog Day to the Watchlist.")).toBeVisible();
 
   const dismiss = page.getByRole("button", { name: "Not interested in Back to the Future" });
   await dismiss.click();
   await expect(backToTheFuture).toHaveCount(0);
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo" }).click(); // the new Undo, not the one for Save
   await expect(backToTheFuture).toHaveCount(1);
+  await expect(groundhogDay.getByText("Saved", { exact: true })).toBeVisible();
   await dismiss.click();
   await expect(page.getByText("Back to the Future won't be recommended again.")).toBeVisible(); // stored
 

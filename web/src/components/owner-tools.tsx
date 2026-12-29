@@ -31,6 +31,8 @@ type OwnerTools = {
   notify: (change: WatchedChange, text: string, action?: ToastAction) => void;
   /** Show a message for a few seconds; with a button (Undo), for 10 seconds. */
   toast: (text: string, action?: ToastAction) => void;
+  /** Take the message away, for example when its Undo is no longer the latest one. */
+  clearToast: () => void;
   subscribe: (listener: (change: WatchedChange) => void) => () => void;
 };
 
@@ -41,6 +43,7 @@ const OwnerToolsContext = createContext<OwnerTools>({
   openMarkWatched: () => {},
   notify: () => {},
   toast: () => {},
+  clearToast: () => {},
   subscribe: () => () => {},
 });
 
@@ -117,6 +120,7 @@ export function OwnerToolsProvider({ children }: { children: ReactNode }) {
       },
       notify,
       toast: (text, action) => setToast({ id: Date.now(), text, action }),
+      clearToast: () => setToast(null),
       subscribe,
     }),
     [isOwner, notify, subscribe],

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { actOnRecommendation, type CardAction, undoRecommendationAction } from "@/app/actions/recommendations";
 import { useOwnerTools } from "@/components/owner-tools";
@@ -19,7 +19,8 @@ export function useCardActions({
   apply: (film: RecCard, action: CardAction) => () => void;
   restore: (film: RecCard, prior: PriorState) => void;
 }) {
-  const { toast, notify } = useOwnerTools();
+  const { toast, clearToast, notify } = useOwnerTools();
+  const latest = useRef(0);
 
   async function undo(film: RecCard, action: CardAction, prior: PriorState) {
     const res = await undoRecommendationAction(film.tmdbId, prior);
@@ -34,6 +35,9 @@ export function useCardActions({
   }
 
   return async function act(film: RecCard, action: CardAction) {
+    // Undo must always mean the last thing the Owner did, also while the server is still answering.
+    const turn = ++latest.current;
+    clearToast();
     const takeBack = apply(film, action);
     const res = await actOnRecommendation(film.tmdbId, action);
     if (!res.ok) {
@@ -42,7 +46,7 @@ export function useCardActions({
       return;
     }
     const prior = res.value;
-    const undoButton = { label: "Undo", run: () => undo(film, action, prior) };
+    const undoButton = turn === latest.current ? { label: "Undo", run: () => undo(film, action, prior) } : undefined;
     if (action === "save") {
       notify({ type: "saved", film }, `Saved ${film.title} to the Watchlist.`, undoButton);
       return;
