@@ -2,6 +2,7 @@
 
 import json
 import re
+import sqlite3
 from datetime import UTC, datetime
 from urllib.parse import parse_qs
 
@@ -10,6 +11,7 @@ import pytest
 import tiny_index
 from plot_search.build import catalogue
 from plot_search.build.fetch import Cache, Fetcher
+from plot_search.build.rules import Candidate
 from plot_search.build.sources import Wikidata, Wikipedia, watched_tmdb_ids
 
 LONG = "word " * 120 + "end."
@@ -80,6 +82,7 @@ def wikidata_rows(query):
 class Internet:
     def __init__(self):
         self.requests = []
+        self.asked = []
 
     def __call__(self, request):
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
@@ -96,6 +99,7 @@ class Internet:
     def wikipedia(self, form):
         """Answers in two parts, as Wikipedia does when the articles are long."""
         titles = form["titles"].split("|")
+        self.asked += titles
         second = "rvcontinue" in form
         pages = []
         for n, title in enumerate(titles):
@@ -133,7 +137,9 @@ def run(tmp_path):
 
 
 def test_build_keeps_the_right_films(run):
-    rows, report, _ = run()
+    films = run()
+    rows, report = films.rows, films.report
+    assert films.without_plot == [8, 9]
     assert [row["tmdb_id"] for row in rows] == [2, 5, 7, 949]
     assert report["films"] == 4
     assert {reason: n for reason, n in report["removed"].items() if n} == {
@@ -151,7 +157,7 @@ def test_build_keeps_the_right_films(run):
 
 
 def test_a_row_has_everything_the_index_needs(run):
-    row = next(row for row in run()[0] if row["tmdb_id"] == 949)
+    row = next(row for row in run().rows if row["tmdb_id"] == 949)
     assert row.pop("revision") >= 100
     assert row == {
         "tmdb_id": 949,
@@ -169,9 +175,9 @@ def test_a_row_has_everything_the_index_needs(run):
 
 
 def test_a_second_run_reads_nothing_again(run):
-    first, *_ = run()
+    first = run()
     run.internet.requests.clear()
-    second, *_ = run()
+    second = run()
     assert second == first
     assert set(run.internet.requests) == {"site.test"}
 
@@ -181,26 +187,57 @@ def test_only_films_the_index_does_not_have_are_read(run):
     known = catalogue.Known(
         frozenset({949, 55, 1234}), frozenset({"Heat (1995 film)", "The Great Wall (film)", "Gone (film)"})
     )
-    rows, report, languages = run(known)
-    assert [row["tmdb_id"] for row in rows] == [2, 7]
-    assert languages == {949: 50}
+    films = run(known)
+    report = films.report
+    assert [row["tmdb_id"] for row in films.rows] == [2, 7]
+    assert films.languages == {949: 50}
     assert (report["films"], report["already_in_index"]) == (2, 3)
     assert report["watched"]["in_catalogue"] == 2
     assert report["watched"]["not_found"] == [404]
-    # Films without a plot last time are looked at again.
-    assert report["removed"]["no plot section"] == 1
 
 
 def test_knows_the_films_of_an_index(tmp_path):
     known = catalogue.known_films(tiny_index.build(tmp_path, tiny_index.WordEmbedder()))
     assert known.tmdb_ids == {1, 2, 3, 4, 5}
     assert "Bankraub (1972 film)" in known.articles
+    assert known.without_plot == {70, 80}
+
+
+def test_an_index_without_the_list_of_plotless_films_works(tmp_path):
+    folder = tiny_index.build(tmp_path, tiny_index.WordEmbedder())
+    with sqlite3.connect(folder / "plots.sqlite") as db:
+        db.execute("DROP TABLE without_plot")
+    assert catalogue.known_films(folder).without_plot == frozenset()
+
+
+def test_old_films_without_a_plot_are_not_read_again(run, monkeypatch):
+    known = catalogue.Known(without_plot=frozenset({8, 9}))
+    monkeypatch.setattr(run.internet, "asked", [])
+    films = run(known)  # all films are from 1995
+    assert not {"No plot", "Short plot"} & set(run.internet.asked)
+    assert films.without_plot == [8, 9]  # still on the list
+    assert films.report["no_plot_before_and_not_read_again"] == 2
+    assert [row["tmdb_id"] for row in films.rows] == [2, 5, 7, 949]
+
+
+@pytest.mark.parametrize(
+    ("tmdb_id", "year", "settled"),
+    [(8, 2022, True), (8, 2023, False), (8, 2027, False), (8, None, False), (7, 1950, False)],
+)
+def test_recent_films_are_asked_for_again(tmdb_id, year, settled):
+    film = Candidate("Q1", "A film", tmdb_id, "tt1", year, (), (), (), 20)
+    assert catalogue.Known(without_plot=frozenset({8})).is_settled(film, 2026) is settled
 
 
 def test_write_replaces_the_files_whole(tmp_path):
-    catalogue.write(tmp_path, [{"title": "Amélie"}, {"title": "Heat"}], {"films": 2})
-    catalogue.write(tmp_path, [{"title": "Heat"}], {"films": 1})
+    catalogue.write(tmp_path, catalogue.Catalogue([{"title": "Amélie"}, {"title": "Heat"}], {"films": 2}, {}, []))
+    catalogue.write(tmp_path, catalogue.Catalogue([{"title": "Heat"}], {"films": 1}, {}, []))
     lines = (tmp_path / "catalogue.jsonl").read_text(encoding="utf-8").splitlines()
     assert [json.loads(line) for line in lines] == [{"title": "Heat"}]
     assert json.loads((tmp_path / "catalogue.json").read_text())["films"] == 1
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["catalogue.json", "catalogue.jsonl", "languages.json"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "catalogue.json",
+        "catalogue.jsonl",
+        "languages.json",
+        "without_plot.json",
+    ]

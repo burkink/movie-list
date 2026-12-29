@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 import numpy as np
 import pytest
@@ -167,6 +168,8 @@ def test_only_the_new_films_are_embedded(add):
 def test_known_films_only_get_their_number_of_languages(add, embedder):
     new, embedded = add([], {1: 100, 999: 50})
     assert embedded == 0
+    with sqlite3.connect(new / "plots.sqlite") as db:
+        assert db.execute("SELECT count(*) FROM without_plot").fetchone() == (2,)  # replaced, not added twice
     index = PlotIndex(new, embedder)
     assert index.meta["films"] == 3
     assert ids(index.search("thieves plan a bank heist"))[0] == 1

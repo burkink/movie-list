@@ -80,7 +80,7 @@ jobs:
     name: Build, test and publish the index
     needs: live
     runs-on: ubuntu-latest
-    # Adding a month's films takes about 20 minutes. From scratch, reading Wikipedia takes about an hour and embedding all
+    # Adding a month's films takes about 15 minutes. From scratch, reading Wikipedia takes about an hour and embedding all
     # plots another. Both go on where a failed run stopped.
     timeout-minutes: 300
     permissions:
