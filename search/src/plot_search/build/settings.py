@@ -2,6 +2,9 @@
 
 MIN_WIKIPEDIA_LANGUAGES = 10
 MIN_PLOT_WORDS = 100
+# A film without a long enough plot is asked for again by later updates while it is at most this many years old. New
+# releases often get their plot late; for older films it hardly ever happens.
+ASK_AGAIN_YEARS = 3
 
 # Countries are listed by ISO code, not looked up by continent: Wikidata also places France in Africa and South
 # America, because of its overseas regions.

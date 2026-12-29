@@ -17,7 +17,7 @@ import json
 import shutil
 import sqlite3
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from plot_search.build import labels, models
-from plot_search.build.catalogue import CATALOGUE_FILE, LANGUAGES_FILE
+from plot_search.build.catalogue import CATALOGUE_FILE, LANGUAGES_FILE, WITHOUT_PLOT_FILE
 from plot_search.build.fetch import new_client
 from plot_search.build.passages import split
 from plot_search.embedding import Embedder
@@ -156,6 +156,14 @@ def write_plots(path: Path, films: list[dict], passages: list[tuple[int, int, in
         db.execute("VACUUM")
 
 
+def write_without_plot(path: Path, tmdb_ids: Collection[int]) -> None:
+    """Films left out for lack of a plot, for the next update (see `catalogue.py`). Searching doesn't use them."""
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS without_plot (tmdb_id INTEGER PRIMARY KEY)")
+        db.execute("DELETE FROM without_plot")
+        db.executemany("INSERT INTO without_plot VALUES (?)", ((tmdb_id,) for tmdb_id in tmdb_ids))
+
+
 def settings_of(model: models.EmbeddingModel) -> dict:
     return {
         "model": model.name,
@@ -198,6 +206,7 @@ def build(
     log: Callable[[str], None] = print,
     live: Path | None = None,
     wikipedia_languages: dict[int, int] | None = None,
+    without_plot: Collection[int] = (),
 ) -> dict:
     """An index of the films. With `live`, that index plus the films, and its films' numbers of languages updated."""
     old_themes: list[str] = []
@@ -234,6 +243,7 @@ def build(
         np.save(out / VECTORS_FILE, to_int8(vectors))
         np.save(out / THEMES_FILE, to_int8(theme_vectors))
     write_plots(out / PLOTS_FILE, films, passages, old_themes + themes)
+    write_without_plot(out / PLOTS_FILE, without_plot)
     meta = describe(out / PLOTS_FILE, model, now)
     (out / META_FILE).write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return meta
@@ -254,12 +264,13 @@ def main() -> None:
     with (args.data / CATALOGUE_FILE).open(encoding="utf-8") as lines:
         films = [json.loads(line) for line in lines]
     languages = json.loads((args.data / LANGUAGES_FILE).read_text(encoding="utf-8")) if args.live else {}
+    without_plot = json.loads((args.data / WITHOUT_PLOT_FILE).read_text(encoding="utf-8"))
     with new_client() as client:
         embedder = Embedder(models.download(client, model, args.data / "models"), args.threads)
     out = args.data / "index" / model.name
     with closing(VectorCache(args.data / VECTOR_CACHE_FILE, model)) as cache:
         counts = {int(tmdb_id): count for tmdb_id, count in languages.items()}
-        meta = build(films, model, embedder, cache, out, datetime.now(UTC), log, args.live, counts)
+        meta = build(films, model, embedder, cache, out, datetime.now(UTC), log, args.live, counts, without_plot)
     size = sum(file.stat().st_size for file in out.iterdir()) / 1e6
     log(f"Wrote {meta['version']} to {out}: {meta['films']:,} films, {size:.0f} MB")
 
