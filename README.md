@@ -81,20 +81,26 @@ cd web && pnpm lint && pnpm typecheck && pnpm test    # the site
 | --- | --- | --- |
 | `pr-checks.yml` | Every pull request | Lint and tests for Python and the site, a dependency audit, and a browser test against a throwaway database |
 | `train-model.yml` | By hand | Trains on MovieLens, publishes the model image, then deploys the API with it |
-| `build-plot-index.yml` | On the 1st of each month, started by the site, or by hand | Builds the Plot index, runs the test searches, publishes it as a [release](https://github.com/burkink/movie-list/releases), then deploys the API with it |
+| `build-plot-index.yml` | On the 1st of each month, started by the site, or by hand | Adds new films to the Plot index, runs the test searches, publishes it as a [release](https://github.com/burkink/movie-list/releases), then deploys the API with it |
 | `deploy-api.yml` | API changes on `main`, after the two above, or by hand | Builds the API image, deploys it to Cloud Run and checks it |
 
 To go back to an earlier Plot index, run `deploy-api.yml` by hand with its version: the release's name without `plot-index-`. Later deploys keep it until another version is named, or until the next monthly build. The latest three releases are kept.
 
 ### Monthly Plot index
 
-Vercel calls the site's `/api/cron/build-plot-index` on the 1st of each month (`schedules` in [`web/vercel.json`](web/vercel.json)), which starts `build-plot-index.yml` on GitHub. The run takes two to three hours. It publishes nothing, and the live index stays, when the new one:
+Vercel calls the site's `/api/cron/build-plot-index` on the 1st of each month (`schedules` in [`web/vercel.json`](web/vercel.json)), which starts `build-plot-index.yml` on GitHub. The run adds the films the live index doesn't have yet and takes about 20 minutes, mostly to read Wikipedia. The films it has keep their plots and themes; only their popularity, the number of Wikipedia languages, is updated.
+
+It publishes nothing, and the live index stays, when the new one:
 
 - finds under 80% of the films the test searches expect,
 - finds fewer of them than the live index, or
 - has over 5% fewer films than the live index.
 
-The run's summary says which. If the new index is fine anyway, for example after leaving out more countries, run the workflow by hand and untick the comparison; the 80% still counts. When the live index is over 6 weeks old, the Owner sees a note above the recommendations.
+The run's summary says which. If the new index is fine anyway, for example after leaving out more countries, run the workflow by hand and untick the comparison; the 80% still counts.
+
+**Building everything again.** Run the workflow by hand and tick **rebuild**. This takes two to three hours. It is needed after a change to the rules for films, plots, themes or passages in `search/`, and it is the only way to pick up plots that were rewritten on Wikipedia since the film was added, or to drop a film.
+
+When the live index is over 6 weeks old, the Owner sees a note above the recommendations.
 
 **The token.** The site starts the workflow with `GITHUB_WORKFLOW_TOKEN`, which expires. To create or replace it:
 

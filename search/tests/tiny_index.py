@@ -77,11 +77,11 @@ FILMS = [
 ]
 
 
-def build(folder, embedder, films=FILMS):
+def build(folder, embedder, films=FILMS, live=None, languages=None):
     """Build the index in `folder`. Vectors are kept there, so a second build reuses them."""
     cache = build_index.VectorCache(folder / "vectors.sqlite", SMALL)
     now = datetime(2026, 1, 1, tzinfo=UTC)
-    build_index.build(films, SMALL, embedder, cache, folder / "index", now, log=lambda message: None)
+    build_index.build(films, SMALL, embedder, cache, folder / "index", now, lambda message: None, live, languages)
     cache.close()
     return folder / "index"
 

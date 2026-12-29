@@ -7,6 +7,7 @@ from urllib.parse import parse_qs
 
 import httpx
 import pytest
+import tiny_index
 from plot_search.build import catalogue
 from plot_search.build.fetch import Cache, Fetcher
 from plot_search.build.sources import Wikidata, Wikipedia, watched_tmdb_ids
@@ -111,7 +112,7 @@ class Internet:
 def run(tmp_path):
     internet = Internet()
 
-    def build():
+    def build(known=catalogue.NOTHING_KNOWN):
         cache = Cache(tmp_path / "cache.sqlite", max_age_s=3600)
         fetcher = Fetcher(httpx.Client(transport=httpx.MockTransport(internet)), pause_s=0, sleep=lambda s: None)
         quiet = [].append
@@ -122,6 +123,7 @@ def run(tmp_path):
             watched,
             quiet,
             datetime(2026, 1, 1, tzinfo=UTC),
+            known,
         )
         cache.close()
         return result
@@ -131,7 +133,7 @@ def run(tmp_path):
 
 
 def test_build_keeps_the_right_films(run):
-    rows, report = run()
+    rows, report, _ = run()
     assert [row["tmdb_id"] for row in rows] == [2, 5, 7, 949]
     assert report["films"] == 4
     assert {reason: n for reason, n in report["removed"].items() if n} == {
@@ -167,11 +169,32 @@ def test_a_row_has_everything_the_index_needs(run):
 
 
 def test_a_second_run_reads_nothing_again(run):
-    first, _ = run()
+    first, *_ = run()
     run.internet.requests.clear()
-    second, _ = run()
+    second, *_ = run()
     assert second == first
     assert set(run.internet.requests) == {"site.test"}
+
+
+def test_only_films_the_index_does_not_have_are_read(run):
+    # 5 has another TMDB ID on Wikidata by now, and 1234 is gone from Wikidata.
+    known = catalogue.Known(
+        frozenset({949, 55, 1234}), frozenset({"Heat (1995 film)", "The Great Wall (film)", "Gone (film)"})
+    )
+    rows, report, languages = run(known)
+    assert [row["tmdb_id"] for row in rows] == [2, 7]
+    assert languages == {949: 50}
+    assert (report["films"], report["already_in_index"]) == (2, 3)
+    assert report["watched"]["in_catalogue"] == 2
+    assert report["watched"]["not_found"] == [404]
+    # Films without a plot last time are looked at again.
+    assert report["removed"]["no plot section"] == 1
+
+
+def test_knows_the_films_of_an_index(tmp_path):
+    known = catalogue.known_films(tiny_index.build(tmp_path, tiny_index.WordEmbedder()))
+    assert known.tmdb_ids == {1, 2, 3, 4, 5}
+    assert "Bankraub (1972 film)" in known.articles
 
 
 def test_write_replaces_the_files_whole(tmp_path):
@@ -180,4 +203,4 @@ def test_write_replaces_the_files_whole(tmp_path):
     lines = (tmp_path / "catalogue.jsonl").read_text(encoding="utf-8").splitlines()
     assert [json.loads(line) for line in lines] == [{"title": "Heat"}]
     assert json.loads((tmp_path / "catalogue.json").read_text())["films"] == 1
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["catalogue.json", "catalogue.jsonl"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["catalogue.json", "catalogue.jsonl", "languages.json"]

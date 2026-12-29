@@ -130,3 +130,59 @@ def test_a_rebuild_embeds_only_changed_plots(make_index, embedder):
     assert embedder.embedded == before + 1
     assert PlotIndex(folder, embedder).search("tulips")[0].tmdb_id == 5
     assert json.loads((folder / "index.json").read_text())["films"] == 5
+
+
+@pytest.fixture
+def add(tmp_path, embedder):
+    """The index of FILMS[:3], then the same with more films added."""
+
+    def run(films=FILMS[3:], languages=None):
+        for name in ("live", "new"):
+            (tmp_path / name).mkdir()
+        live = tiny_index.build(tmp_path / "live", embedder, FILMS[:3])
+        before = embedder.embedded
+        new = tiny_index.build(tmp_path / "new", embedder, films, live, languages)
+        return new, embedder.embedded - before
+
+    return run
+
+
+def test_adding_films_gives_the_same_results_as_building_all(add, make_index, embedder):
+    added, whole = PlotIndex(add()[0], embedder), PlotIndex(make_index(), embedder)
+    for search in ("thieves plan a bank heist", "a gardener and roses", "gambling", "the lighthouse keeper drowns"):
+        for hidden_gems in (False, True):
+            ours = added.search(search, hidden_gems=hidden_gems)
+            theirs = whole.search(search, hidden_gems=hidden_gems)
+            assert ids(ours) == ids(theirs)
+            assert [m.passage for m in ours] == [m.passage for m in theirs]
+            assert [m.score for m in ours] == pytest.approx([m.score for m in theirs], abs=0.05)
+    assert added.meta == whole.meta
+
+
+def test_only_the_new_films_are_embedded(add):
+    _, embedded = add([film(9, "New", 2027, "A dentist finds a map.", categories=["Films about maps"])])
+    assert embedded == 2  # one passage and one theme
+
+
+def test_known_films_only_get_their_number_of_languages(add, embedder):
+    new, embedded = add([], {1: 100, 999: 50})
+    assert embedded == 0
+    index = PlotIndex(new, embedder)
+    assert index.meta["films"] == 3
+    assert ids(index.search("thieves plan a bank heist"))[0] == 1
+    assert index.search("bank heist")[0].plot == FILMS[0]["plot"]
+
+
+def test_refuses_to_overwrite_the_live_index(add):
+    folder, _ = add([])
+    with pytest.raises(ValueError, match="overwritten"):
+        tiny_index.build(folder.parent, WordEmbedder(), [], folder)
+    assert (folder / "plots.sqlite").exists()
+
+
+def test_refuses_to_add_to_an_index_with_other_settings(add, monkeypatch, tmp_path):
+    folder, _ = add([])
+    (tmp_path / "next").mkdir()
+    monkeypatch.setattr(tiny_index.build_index, "PASSAGE_TOKENS", 100)
+    with pytest.raises(ValueError, match="other settings"):
+        tiny_index.build(tmp_path / "next", WordEmbedder(), [], folder)

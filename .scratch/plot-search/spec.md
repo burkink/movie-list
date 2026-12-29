@@ -105,7 +105,10 @@ The build reads Watched films from the site's public `/api/watched`. It does not
 
 - A Vercel Schedule starts the GitHub workflow on the 1st of each month. GitHub's own schedules stop after 60 quiet days in a public repo.
 - This needs a GitHub token on Vercel that can only start workflows in this repo. Such tokens expire, and then no build starts.
-- The workflow fetches Wikidata and Wikipedia slowly (Wikipedia refused requests with "429 Too Many Requests" during research), builds the index, runs the test searches, then publishes and deploys.
+- The workflow adds the films that the live index doesn't have yet (Owner's choice, 2026-12-29), runs the test searches, then publishes and deploys. It reads Wikidata and Wikipedia slowly, because Wikipedia refuses fast readers with "429 Too Many Requests".
+- Films in the index keep their plots, themes and vectors. Only their number of Wikipedia languages is updated, because it decides the popularity boost and grows quickly after a release.
+- Films left out for lack of a plot are looked at again each month: an article often gets its plot once the film is out.
+- **Accepted:** later changes to a plot on Wikipedia, and films that no longer fit the rules, are only picked up by a full rebuild, started by hand.
 - If the film count drops by more than 5%, or the test searches find fewer films than in the live index, it stops and the live version stays. The Owner can turn this comparison off for one run by hand.
 - Only the latest three releases are kept.
 - The note shows when the live index is over 6 weeks old, whatever the reason.

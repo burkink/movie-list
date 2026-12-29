@@ -48,7 +48,7 @@ Vercel calls `/api/cron/prepare-plot-examples` once a day, like `refresh-films`.
 
 ## Monthly Plot index
 
-Vercel calls `/api/cron/build-plot-index` on the 1st of each month, at a time that lets the build finish before the examples are prepared. It only starts the workflow on GitHub, with `GITHUB_WORKFLOW_TOKEN`. The [main README](../README.md#monthly-plot-index) covers the build, the token and what stops a bad index. When the live index is over 6 weeks old, `OutdatedIndexNote` tells the Owner on the main page (`src/lib/plot-index.ts`).
+Vercel calls `/api/cron/build-plot-index` on the 1st of each month, early enough for the build to finish before the examples are prepared. It only starts the workflow on GitHub, with `GITHUB_WORKFLOW_TOKEN`. The [main README](../README.md#monthly-plot-index) covers the build, the token and what stops a bad index. When the live index is over 6 weeks old, `OutdatedIndexNote` tells the Owner on the main page (`src/lib/plot-index.ts`).
 
 ## Login
 

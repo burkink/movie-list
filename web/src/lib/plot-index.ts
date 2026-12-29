@@ -14,7 +14,7 @@ type AnyPgDatabase = PgDatabase<PgQueryResultHKT, any, any>;
 const WORKFLOW = "https://api.github.com/repos/burkink/movie-list/actions/workflows/build-plot-index.yml";
 const GITHUB_TIMEOUT_MS = 20_000;
 
-/** A build comes every month and takes 2 to 3 hours, so by now one has failed or never started. */
+/** An update comes every month, so by now one has failed or never started. */
 export const MAX_INDEX_AGE_MS = 42 * 24 * 60 * 60 * 1000;
 
 /** Start **Build plot index** on GitHub. Returns null when it has started, or why it hasn't. */
