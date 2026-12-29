@@ -8,8 +8,16 @@ async function logIn(page: Page) {
 }
 
 async function searchPlots(page: Page) {
-  await page.getByRole("textbox", { name: "Describe the plot" }).fill("someone relives the same day");
+  await page.getByRole("textbox", { name: "Describe the plot" }).fill("a day that repeats");
   await page.getByRole("button", { name: "Search", exact: true }).click();
+}
+
+/** What Vercel's daily schedule does. The second time there is nothing left to prepare. */
+async function prepareExamples(page: Page) {
+  const run = await page.request.get("/api/cron/prepare-plot-examples", {
+    headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+  });
+  expect(run.status()).toBe(200);
 }
 
 test("the Owner logs in, adds a film from search and refreshes the recommendations", async ({ page }) => {
@@ -102,6 +110,18 @@ test("the Owner saves and dismisses films from a plot search", async ({ page }) 
   await expect(results).toHaveCount(2);
   await expect(groundhogDay.getByText("Saved", { exact: true })).toBeVisible();
   await expect(backToTheFuture).toHaveCount(0);
+
+  await expect(page.getByRole("group", { name: /example/ })).toHaveCount(0); // none are prepared yet
+  await prepareExamples(page);
+  await page.reload();
+  await page.getByRole("button", { name: "Heist with a twist ending" }).click();
+  await expect(page.getByRole("heading", { name: "2 films for “Heist with a twist ending”" })).toBeVisible();
+  await expect(results.first()).toContainText("Gemini's reason for Film 693134.");
+  await expect(groundhogDay.getByText("Saved", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Not now: snooze Groundhog Day for 90 days" }).click();
+  await expect(groundhogDay).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(groundhogDay.getByText("Saved", { exact: true })).toBeVisible();
 });
 
 test("a Visitor finds films by plot, and then has to wait a minute", async ({ page }) => {
@@ -132,4 +152,11 @@ test("a Visitor finds films by plot, and then has to wait a minute", async ({ pa
   await page.reload(); // the server holds the limit, not the page
   await searchPlots(page);
   await expect(page.getByRole("status")).toContainText("one search a minute");
+
+  await prepareExamples(page);
+  await page.reload();
+  await page.getByRole("button", { name: "Heist with a twist ending" }).click(); // no wait for examples
+  await expect(page.getByRole("heading", { name: "3 films for “Heist with a twist ending”" })).toBeVisible();
+  await expect(results.first()).toContainText("The part of plot 137 that fits best.");
+  await expect(page.getByText("Gemini")).toHaveCount(0);
 });

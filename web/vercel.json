@@ -5,6 +5,11 @@
       "schedule": "17 5 * * *",
       "path": "/api/cron/refresh-films",
       "requestMethod": "GET"
+    },
+    "prepare-plot-examples": {
+      "schedule": "47 5 * * *",
+      "path": "/api/cron/prepare-plot-examples",
+      "requestMethod": "GET"
     }
   }
 }

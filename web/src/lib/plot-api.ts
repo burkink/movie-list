@@ -98,3 +98,16 @@ export async function requestCandidates(
     articleUrl,
   }));
 }
+
+/** Which Plot index the API answers from. This also wakes the API up. */
+export async function fetchPlotIndexVersion(): Promise<string> {
+  const base = process.env.REC_API_URL;
+  if (!base) throw new PlotApiError("the search service isn't set up yet");
+  const res = await fetch(new URL("/health", base), {
+    cache: "no-store",
+    signal: AbortSignal.timeout(PLOT_API_TIMEOUT_MS),
+  });
+  const version = res.ok ? ((await res.json()) as { plot_index_version?: unknown }).plot_index_version : null;
+  if (typeof version !== "string" || !version) throw new PlotApiError("the search service has no Plot index");
+  return version;
+}

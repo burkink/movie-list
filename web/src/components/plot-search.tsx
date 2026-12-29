@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, Suspense, use, useEffect, useId, useRef, useState } from "react";
 
 import { type CardAction, getOwnerStates } from "@/app/actions/recommendations";
 import { CardActions, useCardActions } from "@/components/card-actions";
@@ -58,6 +58,16 @@ async function requestSearch(
   }
   if (!finished) throw new Error("The answer stopped early.");
   return null;
+}
+
+/** The stored results of an example, or null if they can't be had. */
+async function requestExample(description: string): Promise<PlotMatch[] | null> {
+  try {
+    const res = await fetch(`/api/plot-search/examples?${new URLSearchParams({ search: description })}`);
+    return res.ok ? ((await res.json()) as PlotMatch[]) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Seconds left of a wait, and the function that starts one. Counts on the browser's own clock. */
@@ -149,19 +159,20 @@ type SearchResults = {
 
 /**
  * The Plot search form and its results. What was typed stays in this component and in one POST.
- * `note` says where a search goes: that depends on the country, which only the server knows.
+ * `examples` are searches with stored results, which open without using up a search. `note` says where a search goes: that depends on the country, which only the server knows.
  */
-export function PlotSearch({ note }: { note: ReactNode }) {
+export function PlotSearch({ examples, note }: { examples: Promise<string[]>; note: ReactNode }) {
   const [input, setInput] = useState(EMPTY);
-  // "finding" until the site knows which films fit, then "reading" while matches arrive.
-  const [phase, setPhase] = useState<"idle" | "finding" | "reading">("idle");
+  // "finding" until the site knows which films fit, then "reading" while matches arrive. "opening" is for examples.
+  const [phase, setPhase] = useState<"idle" | "finding" | "reading" | "opening">("idle");
   const [slow, setSlow] = useState(false);
   /** What to say about the last search, if anything. */
   const [remark, setRemark] = useState<string | null>(null);
   const [results, setResults] = useState<SearchResults | null>(null);
   const [hideWatched, setHideWatched] = useState(false);
-  const searching = phase !== "idle";
-  const owner = useOwnerStates(searching ? undefined : results?.matches);
+  const busy = phase !== "idle";
+  const searching = busy && phase !== "opening";
+  const owner = useOwnerStates(busy ? undefined : results?.matches);
   const [wait, startWait] = useCountdown();
   const hintId = useId();
   const form = useRef<HTMLFormElement>(null);
@@ -192,7 +203,7 @@ export function PlotSearch({ note }: { note: ReactNode }) {
 
   async function search(event: FormEvent) {
     event.preventDefault();
-    if (!usable || searching || wait > 0) return;
+    if (!usable || busy || wait > 0) return;
     setPhase("finding");
     setRemark(null);
     let found = 0;
@@ -227,6 +238,18 @@ export function PlotSearch({ note }: { note: ReactNode }) {
     setPhase("idle");
   }
 
+  async function openExample(description: string) {
+    if (busy) return;
+    setPhase("opening");
+    setRemark(null);
+    const matches = await requestExample(description);
+    if (matches) {
+      showResults.current = true;
+      setResults({ description, matches, coming: 0 });
+    } else setRemark("Couldn't open this example. Please try again.");
+    setPhase("idle");
+  }
+
   function onKeyDown(event: KeyboardEvent) {
     // Enter searches and Shift-Enter starts a new line. Enter that picks a word in an input method does neither.
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -237,6 +260,7 @@ export function PlotSearch({ note }: { note: ReactNode }) {
   const message = {
     finding: slow ? "The search service is waking up. This takes about 10 seconds." : "Searching…",
     reading: "Reading the plots…",
+    opening: "Opening the example…",
     idle: remark,
   }[phase];
 
@@ -304,17 +328,21 @@ export function PlotSearch({ note }: { note: ReactNode }) {
           </label>
           <button
             type="submit"
-            disabled={!usable || searching || wait > 0}
+            disabled={!usable || busy || wait > 0}
             className="rounded-full bg-foreground px-6 py-2.5 text-sm text-background tabular-nums transition-opacity hover:opacity-85 disabled:opacity-50"
           >
             {searching ? "Searching…" : wait > 0 ? `Search again in ${wait} s` : "Search"}
           </button>
         </div>
+
+        <Suspense>
+          <Examples ready={examples} disabled={busy} onOpen={openExample} />
+        </Suspense>
       </form>
 
       <p role="status" className="mt-4 min-h-6 max-w-3xl text-foreground">
         {message}
-        {!searching && !remark && results ? <span className="sr-only">{results.matches.length} films found.</span> : null}
+        {!busy && !remark && results ? <span className="sr-only">{results.matches.length} films found.</span> : null}
       </p>
 
       {phase === "finding" ? (
@@ -331,6 +359,42 @@ export function PlotSearch({ note }: { note: ReactNode }) {
         </section>
       ) : null}
     </>
+  );
+}
+
+/** Nothing until at least one example is ready. */
+function Examples({
+  ready,
+  disabled,
+  onOpen,
+}: {
+  ready: Promise<string[]>;
+  disabled: boolean;
+  onOpen: (description: string) => void;
+}) {
+  const examples = use(ready);
+  const headingId = useId();
+  if (examples.length === 0) return null;
+  return (
+    <div role="group" aria-labelledby={headingId} className="mt-8">
+      <p id={headingId} className="text-sm text-muted">
+        Or open an example. These don&rsquo;t use up a search.
+      </p>
+      <ul className="mt-2.5 flex flex-wrap gap-2">
+        {examples.map((example) => (
+          <li key={example}>
+            <button
+              type="button"
+              onClick={() => onOpen(example)}
+              disabled={disabled}
+              className="rounded-2xl border border-rule px-3.5 py-1.5 text-left text-sm text-foreground transition-colors hover:border-foreground disabled:opacity-50"
+            >
+              {example}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

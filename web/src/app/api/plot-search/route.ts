@@ -1,14 +1,11 @@
 // One Plot search, for everyone (plot-search spec §6, §7). A POST, so the description never appears in
 // an address or an access log. Nothing here may log or store it, or say what a search found.
 // The answer is one line of JSON for each film, sent as soon as the film is ready.
-import { getSessionCookie } from "better-auth/cookies";
 import { revalidateTag } from "next/cache";
 
 import { db } from "@/db";
-import { auth } from "@/lib/auth";
 import { filmTag } from "@/lib/cache-tags";
 import { fetchDismissedIds } from "@/lib/dismissals";
-import { isOwnerSession } from "@/lib/owner-gate";
 import { PlotApiError, requestCandidates } from "@/lib/plot-api";
 import { pickFilms, usesGemini } from "@/lib/plot-gemini";
 import { countSearch, PLOT_LIMITS } from "@/lib/plot-limits";
@@ -21,6 +18,7 @@ import {
   type PlotSearchEvent,
   type PlotSearchProblem,
 } from "@/lib/plot-search";
+import { isOwnerRequest } from "@/lib/require-owner";
 import { findFilmRow } from "@/lib/tmdb";
 
 /** Seconds: 30 for the API and 25 for Gemini, plus TMDB and the database. */
@@ -47,13 +45,6 @@ function stream(events: AsyncGenerator<PlotSearchEvent>, stop: () => void): Resp
   });
 }
 
-/** Visitors have no session cookie, so they never cost a session query. */
-async function isOwner(request: Request): Promise<boolean> {
-  if (!getSessionCookie(request)) return false;
-  const session = await auth.api.getSession({ headers: request.headers });
-  return isOwnerSession(session, process.env.OWNER_GITHUB_ID);
-}
-
 /** The kind of error only: a database error's message lists the films it was asked for. */
 function logFailure(error: unknown) {
   const { name, cause } = error instanceof Error ? error : new Error("not an error");
@@ -74,7 +65,7 @@ export async function POST(request: Request) {
   try {
     const ownerId = process.env.OWNER_GITHUB_ID;
     if (!ownerId) throw new Error("OWNER_GITHUB_ID is not set.");
-    const owner = await isOwner(request);
+    const owner = await isOwnerRequest(request);
     const refusal = await countSearch(db(), owner);
     if (refusal) return refuse(refusal, 429);
     if (!owner) waitSeconds = PLOT_LIMITS.visitorGap;

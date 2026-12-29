@@ -7,6 +7,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -137,5 +138,16 @@ export const plotSearchUsage = pgTable(
   },
   (t) => [check("plot_search_usage_one_row", sql`${t.id} = 1`)],
 );
+
+/** Example Plot searches, prepared by a daily job. They are the only searches whose results are stored. */
+export const plotExamples = pgTable("plot_examples", {
+  description: text("description").primaryKey(),
+  plotIndexVersion: text("plot_index_version").notNull(),
+  preparedAt: timestamp("prepared_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Every candidate with a film page, in the API's order. Wikipedia's text only: titles and posters stay in `films`. */
+  candidates: jsonb("candidates").$type<{ tmdbId: number; passage: string; articleUrl: string }[]>().notNull(),
+  /** The ones Gemini picked, best first. */
+  picks: jsonb("picks").$type<{ tmdbId: number; reason: string }[]>().notNull(),
+});
 
 export * from "./stats-views";

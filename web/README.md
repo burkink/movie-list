@@ -31,7 +31,7 @@ Edit `src/db/schema.ts`, run `pnpm db:generate`, commit the new file in `drizzle
 
 ## Browser test
 
-Three Playwright tests (`e2e/smoke.spec.ts`) run on every pull request. In one, the Owner logs in, finds a film with ⌘K, marks it watched, sees it first in Watched, presses Refresh and sees both rows. In the second, the Owner saves and dismisses films from a Plot search that Gemini explains. In the third, a Visitor runs one without Gemini, sees none of that, and then has to wait. They use a production build, real TMDB and a new Neon branch that is deleted afterwards. A small stand-in (`e2e/fake-rec-api.mjs`) plays the API on Cloud Run and Gemini.
+Three Playwright tests (`e2e/smoke.spec.ts`) run on every pull request. In one, the Owner logs in, finds a film with ⌘K, marks it watched, sees it first in Watched, presses Refresh and sees both rows. In the second, the Owner saves and dismisses films from a Plot search that Gemini explains, and from an example. In the third, a Visitor runs one without Gemini, sees none of that, and then has to wait, but can still open an example. They use a production build, real TMDB and a new Neon branch that is deleted afterwards. A small stand-in (`e2e/fake-rec-api.mjs`) plays the API on Cloud Run and Gemini.
 
 - **Login**: `pnpm e2e` sets `E2E_AUTH=1`, which turns on a password login for the account that `e2e/seed.mjs` creates. It stays off on Vercel even if someone sets the variable there (`src/lib/e2e-auth.ts`).
 - **GitHub**: the variable `NEON_E2E_PROJECT_ID` and the secrets `NEON_E2E_API_KEY` and `TMDB_API_KEY`. The Neon project is separate, empty and used for nothing else, and the key is limited to it, so the test can't reach the site's data.
@@ -41,6 +41,10 @@ Three Playwright tests (`e2e/smoke.spec.ts`) run on every pull request. In one, 
 ## Keeping TMDB details fresh
 
 TMDB's terms allow its data to be stored for 6 months. Vercel calls `/api/cron/refresh-films` once a day (`schedules` in `vercel.json`; schedules start switched off on previews), and it fetches details older than 5 months again. It needs `CRON_SECRET` in the Vercel project's Production variables; without it every call gets a 401. If Films stay out of date for two weeks, the Owner sees a note above the recommendations. To run it by hand or see past runs: Vercel project → Schedules → `refresh-films` → Run Schedule. Keep that name: renaming it starts a new history.
+
+## Example Plot searches
+
+Vercel calls `/api/cron/prepare-plot-examples` once a day, like `refresh-films`. When the API has a new Plot index, or `PLOT_EXAMPLES` in `src/lib/plot-search.ts` has a new entry, it searches again, asks Gemini, and stores the results in `plot_examples`. An example that fails keeps its old results, and the run answers 500 and tries again the next day. To run it by hand: Vercel project → Schedules → `prepare-plot-examples` → Run Schedule. It needs `CRON_SECRET` and `GEMINI_API_KEY`.
 
 ## Login
 

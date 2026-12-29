@@ -157,13 +157,13 @@ Google's terms allow "only Paid Services" for apps offered to users in the EEA, 
 - One row in Neon holds the day, the two counts and the time of the last Visitor search. One SQL statement checks and updates it, so two searches at once can't both pass. Nothing about the person or the search is stored.
 - A search counts once it passes the check, even if it fails later. Repeating a search counts again.
 - When it's too soon, the page shows a countdown. When the day is used up, it says when search reopens.
-- The example searches are prepared once per index version and don't count when clicked. The site prepares them, not the GitHub build, which has no Gemini key. Their results are the only ones stored.
+- The example searches are prepared once per index version and don't count when clicked. The site prepares them, not the GitHub build, which has no Gemini key. Each one prepared counts as one of the Owner's searches, so the day stays within 400. Their results are the only ones stored.
 - **Accepted:** one Visitor can use up all 350.
 
 ## 8. The page: `/search`
 
 - "Plot search" in the top navigation. The film pages, cards and theme are the existing ones.
-- A large text field, four to six clickable examples, and optional controls: decade, genre, language and "Hidden gems".
+- A large text field, optional controls (decade, genre, language and "Hidden gems"), and four to six clickable examples below the Search button.
 - 15 results as a list: poster, title, year and reason. Placeholders show until each arrives. A film without a poster uses the existing placeholder card.
 - Everyone sees the "Watched" badge, which is already public.
 - The Owner also sees a "Saved" badge, a "Hide watched" switch, and Save / Watched / Not now / Not interested with Undo.
