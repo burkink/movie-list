@@ -1,9 +1,16 @@
 name: Build plot index
 
 # Builds the film catalogue and the Plot index, publishes them as a GitHub Release, then deploys the API with it.
-# Run by hand. Only Wikipedia, Wikidata and the site's public Watched list are read: no TMDB or MovieLens content.
+# The site starts it on the 1st of each month (web/vercel.json), and it can be run by hand. An index that is worse than
+# the live one is not published, so the live one stays. Only Wikipedia, Wikidata and the site's public Watched list are
+# read: no TMDB or MovieLens content.
 on:
   workflow_dispatch:
+    inputs:
+      compare:
+        description: Stop if it finds fewer test films than the live index, or has over 5% fewer films
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -21,8 +28,52 @@ env:
   EMBEDDING_MODEL: bge-small-en-v1.5
 
 jobs:
+  live:
+    name: Find the live index
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      index_version: ${{ steps.live.outputs.version }}
+
+    steps:
+    - name: Check the branch
+      if: github.ref != 'refs/heads/main'
+      run: |
+        echo "::error::Run this from main. Google Cloud refuses other branches, so the index would be published but not deployed."
+        exit 1
+
+    - name: Sign in to Google Cloud
+      if: inputs.compare && vars.GCP_PROJECT_ID != ''
+      uses: google-github-actions/auth@v3
+      with:
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+    - uses: google-github-actions/setup-gcloud@v3
+      if: inputs.compare && vars.GCP_PROJECT_ID != ''
+
+    # Without a live API or index there is nothing to compare with, and the version stays empty.
+    - name: Ask the live API for its index
+      id: live
+      if: inputs.compare && vars.GCP_PROJECT_ID != ''
+      env:
+        PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      run: |
+        url=$(gcloud run services list --project "$PROJECT" --region us-east1 \
+          --filter "metadata.name=movie-list-api" --format 'value(status.url)')
+        [ -n "$url" ] || exit 0
+        if ! health=$(curl -fsS --retry 5 --retry-all-errors --max-time 60 "$url/health"); then
+          echo "::error::The live API doesn't answer, so its Plot index is unknown. Run this by hand without the comparison."
+          exit 1
+        fi
+        echo "version=$(jq -r '.plot_index_version // empty' <<< "$health")" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build, test and publish the index
+    needs: live
     runs-on: ubuntu-latest
     # Reading Wikipedia takes about an hour and embedding all plots another. Both go on where a failed run stopped.
     timeout-minutes: 300
@@ -32,16 +83,23 @@ jobs:
       index_version: ${{ steps.publish.outputs.version }}
 
     steps:
-    - name: Check the branch
-      if: github.ref != 'refs/heads/main'
-      run: |
-        echo "::error::Run this from main. Google Cloud refuses other branches, so the index would be published but not deployed."
-        exit 1
-
     - uses: actions/checkout@v4
       with:
         # This job may write to the repository, so the token is given only to the step that publishes.
         persist-credentials: false
+
+    # Before the long part, so a problem here shows at once.
+    - name: Download the live index
+      if: needs.live.outputs.index_version != ''
+      env:
+        VERSION: ${{ needs.live.outputs.index_version }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh release download "plot-index-$VERSION" --repo "$GITHUB_REPOSITORY" --pattern 'plot-index.tar.gz*' --dir live
+        (cd live && sha256sum --check --strict plot-index.tar.gz.sha256)
+        mkdir -p "$DATA/live"
+        tar -xzf live/plot-index.tar.gz -C "$DATA/live" --no-same-owner
+        rm -r live
 
     - name: Restore Wikipedia's answers and the vectors
       uses: actions/cache/restore@v6
@@ -68,13 +126,18 @@ jobs:
     - name: Build the index
       run: uv run --no-sync python -m plot_search.build.index --data "$DATA" --model "$EMBEDDING_MODEL"
 
-    # Fails when too few of the expected films are found, which stops the publishing and the deploy.
+    # Fails when too few of the expected films are found, or when the index is worse than the live one. That stops the
+    # publishing and the deploy.
     - name: Run the test searches
+      env:
+        LIVE_VERSION: ${{ needs.live.outputs.index_version }}
       run: |
+        live=()
+        [ -z "$LIVE_VERSION" ] || live=(--live "$DATA/live")
         echo '### Test searches' >> "$GITHUB_STEP_SUMMARY"
         echo '```' >> "$GITHUB_STEP_SUMMARY"
         status=0
-        uv run --no-sync python -m plot_search.build.evaluate --data "$DATA" --model "$EMBEDDING_MODEL" 2>&1 \
+        uv run --no-sync python -m plot_search.build.evaluate --data "$DATA" --model "$EMBEDDING_MODEL" "${live[@]}" 2>&1 \
           | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
         echo '```' >> "$GITHUB_STEP_SUMMARY"
         exit "$status"
@@ -120,3 +183,27 @@ jobs:
       index_version: ${{ needs.build.outputs.index_version }}
     secrets:
       REC_API_SECRET: ${{ secrets.REC_API_SECRET }}
+
+  clean-up:
+    name: Remove old releases
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+    # Only after the deploy's checks, so the new index is live and among the three. After a failed deploy an older one is
+    # live, and nothing is removed.
+    - name: Keep the newest three
+      env:
+        LIVE_VERSION: ${{ needs.build.outputs.index_version }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        old=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 --json tagName,publishedAt \
+          --jq '[.[] | select(.tagName | startswith("plot-index-"))] | sort_by(.publishedAt) | reverse | .[3:][].tagName')
+        for tag in $old; do
+          [ "$tag" != "plot-index-$LIVE_VERSION" ] || continue
+          gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+          echo "Removed $tag." | tee -a "$GITHUB_STEP_SUMMARY"
+        done

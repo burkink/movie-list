@@ -1,6 +1,6 @@
 # Spec: Plot search
 
-Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Tickets 01 to 03 are done. Ticket 04 is live in the API, with two checks left. Ticket 05, the page, is live since 2026-12-29. So is ticket 06, the Owner's buttons on it. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
+Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Tickets 01 to 03 are done. Ticket 04 is live in the API, with two checks left. Ticket 05, the page, is live since 2026-12-29. So are tickets 06, 08 and 09: the Owner's buttons, Gemini and the example searches. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
 
 ## 1. Goals and non-goals
 
@@ -104,9 +104,11 @@ The build reads Watched films from the site's public `/api/watched`. It does not
 ### 5.4 Updates
 
 - A Vercel Schedule starts the GitHub workflow on the 1st of each month. GitHub's own schedules stop after 60 quiet days in a public repo.
-- This needs a GitHub token on Vercel that can only start workflows in this repo. Such tokens expire, so a failed start shows the Owner a note on the site.
+- This needs a GitHub token on Vercel that can only start workflows in this repo. Such tokens expire, and then no build starts.
 - The workflow fetches Wikidata and Wikipedia slowly (Wikipedia refused requests with "429 Too Many Requests" during research), builds the index, runs the test searches, then publishes and deploys.
-- If the film count drops by more than 5%, or the test searches get worse, it stops and the live version stays.
+- If the film count drops by more than 5%, or the test searches find fewer films than in the live index, it stops and the live version stays. The Owner can turn this comparison off for one run by hand.
+- Only the latest three releases are kept.
+- The note shows when the live index is over 6 weeks old, whatever the reason.
 
 ## 6. How a search works
 
