@@ -24,7 +24,7 @@ vi.mock("@/db", () => ({ db: () => testDb }));
 vi.mock("@/lib/require-owner", () => ({ requireOwner, NotOwnerError }));
 vi.mock("@/lib/tmdb", () => ({ TmdbError }));
 
-const { actOnRecommendation, undoRecommendationAction, getActedOn, getDismissed, endDismissal } =
+const { actOnRecommendation, undoRecommendationAction, getActedOn, getOwnerStates, getDismissed, endDismissal } =
   await import("./recommendations");
 
 beforeAll(async () => {
@@ -60,6 +60,7 @@ describe("card actions", () => {
     expect(await actOnRecommendation(film, "save")).toEqual(refused);
     expect(await undoRecommendationAction(film, { watchlistSince: null, dismissal: null })).toEqual(refused);
     expect(await getActedOn([film])).toEqual(refused);
+    expect(await getOwnerStates([film])).toEqual(refused);
     expect(await getDismissed()).toEqual(refused);
     expect(await endDismissal(film)).toEqual(refused);
     expect((await rows("user_films")) + (await rows("dismissals"))).toBe(0);
@@ -84,6 +85,22 @@ describe("card actions", () => {
     expect(await endDismissal(film)).toEqual({ ok: true, value: null });
     expect(await endDismissal(film)).toMatchObject({ ok: false });
     expect(await getActedOn([film])).toEqual({ ok: true, value: [] });
+  });
+
+  it("says what the Owner has done with each film", async () => {
+    const states = async () => {
+      const res = await getOwnerStates([film, 1, 999]);
+      return res.ok && res.value;
+    };
+    expect(await states()).toEqual({ 1: "watched" });
+    await actOnRecommendation(film, "save");
+    expect(await states()).toEqual({ 1: "watched", [film]: "saved" });
+    await actOnRecommendation(film, "snooze");
+    expect(await states()).toEqual({ 1: "watched", [film]: "dismissed" });
+    await pg.query("update dismissals set until = now() - interval '1 minute'");
+    expect(await states()).toEqual({ 1: "watched" });
+    await endDismissal(film);
+    expect(await getOwnerStates("700")).toMatchObject({ ok: false });
   });
 
   it("refuses a Watched film and bad input", async () => {

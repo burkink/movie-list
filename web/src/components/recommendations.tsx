@@ -5,13 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import {
-  actOnRecommendation,
   type CardAction,
   endDismissal,
   getActedOn,
   getDismissed,
-  undoRecommendationAction,
 } from "@/app/actions/recommendations";
+import { CardActions, useCardActions } from "@/components/card-actions";
 import { Poster } from "@/components/film-card";
 import { OwnerDialog } from "@/components/owner-dialog";
 import { useOwnerTools, useWatchedChanges } from "@/components/owner-tools";
@@ -53,7 +52,7 @@ const isNothing = (prior: PriorState) => !prior.watchlistSince && !prior.dismiss
  */
 export function Recommendations(props: { forYou: RecRow | null; newReleases: RecRow | null }) {
   const router = useRouter();
-  const { isOwner, toast, notify, openMarkWatched } = useOwnerTools();
+  const { isOwner, toast, openMarkWatched } = useOwnerTools();
   const [refreshing, setRefreshing] = useState<ReadonlySet<RowName>>(new Set());
   const [refreshed, setRefreshed] = useState<Partial<Record<RowName, RecRow>>>({});
   const [hidden, setHidden] = useState<ReadonlySet<number>>(new Set());
@@ -114,43 +113,20 @@ export function Recommendations(props: { forYou: RecRow | null; newReleases: Rec
     }
   }
 
-  async function undo(film: RecCard, action: CardAction, prior: PriorState) {
-    const res = await undoRecommendationAction(film.tmdbId, prior);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    if (isNothing(prior)) {
-      unhide(film.tmdbId);
-      setReveal({ tmdbId: film.tmdbId });
-    }
-    if (action === "save" && !prior.watchlistSince) notify({ type: "unsaved", tmdbId: film.tmdbId }, "Undone.");
-    else if (action !== "save" && prior.watchlistSince) notify({ type: "saved", film }, "Undone.");
-    else toast("Undone.");
-  }
-
   // Most recommended films the Owner has seen were seen long ago, so the form starts with no date.
   const markWatched = (film: RecCard) => openMarkWatched(film, { seenBefore: true });
 
-  async function act(film: RecCard, action: CardAction) {
-    hide(film.tmdbId); // the card leaves the row at once
-    const res = await actOnRecommendation(film.tmdbId, action);
-    if (!res.ok) {
+  const act = useCardActions({
+    apply: (film) => {
+      hide(film.tmdbId); // the card leaves the row at once
+      return () => unhide(film.tmdbId);
+    },
+    restore: (film, prior) => {
+      if (!isNothing(prior)) return; // still saved or dismissed, so still out of the row
       unhide(film.tmdbId);
-      toast(res.error);
-      return;
-    }
-    const prior = res.value;
-    const undoButton = { label: "Undo", run: () => undo(film, action, prior) };
-    if (action === "save") {
-      notify({ type: "saved", film }, `Saved ${film.title} to the Watchlist.`, undoButton);
-      return;
-    }
-    const text =
-      action === "snooze" ? `Not now: ${film.title} is snoozed for 90 days.` : `${film.title} won't be recommended again.`;
-    if (prior.watchlistSince) notify({ type: "unsaved", tmdbId: film.tmdbId }, text, undoButton);
-    else toast(text, undoButton);
-  }
+      setReveal({ tmdbId: film.tmdbId });
+    },
+  });
 
   return (
     <div className="space-y-12">
@@ -321,45 +297,9 @@ function RecommendationCard({
         </figure>
       </Link>
       {onAct ? (
-        <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
-          <CardButton label={`Save ${film.title} to the Watchlist`} onClick={() => onAct(film, "save")} strong>
-            Save
-          </CardButton>
-          <CardButton label={`Mark ${film.title} watched`} onClick={() => onWatched(film)} strong>
-            Watched
-          </CardButton>
-          <CardButton label={`Not now: snooze ${film.title} for 90 days`} onClick={() => onAct(film, "snooze")}>
-            Not now
-          </CardButton>
-          <CardButton label={`Not interested in ${film.title}`} onClick={() => onAct(film, "never")}>
-            Not interested
-          </CardButton>
-        </div>
+        <CardActions film={film} onAct={onAct} onWatched={onWatched} className="mt-1 text-xs" />
       ) : null}
     </>
-  );
-}
-
-function CardButton({
-  label,
-  onClick,
-  strong = false,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  strong?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      className={`${strong ? "text-foreground" : "text-muted"} min-h-6 underline-offset-4 hover:text-foreground hover:underline`}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -404,8 +344,8 @@ function DismissedDrawer({ onClose, onEnded }: { onClose: () => void; onEnded: (
           </button>
         </div>
         <p className="mb-5 text-sm text-muted">
-          Films you snoozed or aren&rsquo;t interested in stay out of the rows. Remove one to let it be recommended
-          again.
+          Films you snoozed or aren&rsquo;t interested in stay out of the rows and your plot searches. Remove one to
+          let it come back.
         </p>
         {error ? (
           <p role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400">

@@ -1,11 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+
+async function logIn(page: Page) {
+  const login = await page.request.post("/api/auth/sign-in/email", {
+    data: { email: "owner@e2e.test", password: process.env.E2E_PASSWORD },
+  });
+  expect(login.status()).toBe(200);
+}
+
+async function searchPlots(page: Page) {
+  await page.getByRole("textbox", { name: "Describe the plot" }).fill("someone relives the same day");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+}
 
 test("the Owner logs in, adds a film from search and refreshes the recommendations", async ({ page }) => {
   await test.step("log in", async () => {
-    const login = await page.request.post("/api/auth/sign-in/email", {
-      data: { email: "owner@e2e.test", password: process.env.E2E_PASSWORD },
-    });
-    expect(login.status()).toBe(200);
+    await logIn(page);
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
   });
@@ -54,16 +63,53 @@ test("the Owner logs in, adds a film from search and refreshes the recommendatio
   });
 });
 
+test("the Owner saves and dismisses films from a plot search", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/search");
+  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await searchPlots(page);
+  const results = page.getByRole("region", { name: /films? for/ }).getByRole("listitem");
+  const groundhogDay = results.filter({ hasText: "Groundhog Day" });
+  const backToTheFuture = results.filter({ hasText: "Back to the Future" });
+  await expect(results).toHaveCount(3);
+
+  await page.getByRole("button", { name: "Save Groundhog Day to the Watchlist" }).click();
+  await expect(groundhogDay.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved Groundhog Day to the Watchlist.")).toBeVisible();
+
+  const dismiss = page.getByRole("button", { name: "Not interested in Back to the Future" });
+  await dismiss.click();
+  await expect(backToTheFuture).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click(); // the new Undo, not the one for Save
+  await expect(backToTheFuture).toHaveCount(1);
+  await expect(groundhogDay.getByText("Saved", { exact: true })).toBeVisible();
+  await dismiss.click();
+  await expect(page.getByText("Back to the Future won't be recommended again.")).toBeVisible(); // stored
+
+  await page.getByRole("checkbox", { name: "Hide watched" }).check();
+  await expect(results).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "Hide watched" }).uncheck();
+
+  await page.reload();
+  await searchPlots(page); // no wait for the Owner
+  await expect(results).toHaveCount(2);
+  await expect(groundhogDay.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(backToTheFuture).toHaveCount(0);
+});
+
 test("a Visitor finds films by plot, and then has to wait a minute", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("navigation").getByRole("link", { name: "Plot search" }).click();
-  const field = page.getByRole("textbox", { name: "Describe the plot" });
-  await field.fill("someone relives the same day");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await searchPlots(page);
 
-  const results = page.getByRole("region", { name: /^2 films for/ }).getByRole("listitem");
-  await expect(results).toHaveCount(2);
-  await expect(results.first()).toContainText("Groundhog Day"); // fetched from TMDB and stored
+  // The Owner saved the first film and dismissed the second, and none of that shows here.
+  const results = page.getByRole("region", { name: /^3 films for/ }).getByRole("listitem");
+  await expect(results).toHaveCount(3);
+  await expect(results.first()).toContainText("Groundhog Day");
+  await expect(results.first()).not.toContainText("Saved");
+  await expect(results.nth(1)).toContainText("Back to the Future");
+  await expect(page.getByRole("button", { name: /^(Save|Mark|Not now|Not interested)/ })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "Hide watched" })).toHaveCount(0);
   await expect(results.first()).toContainText("The part of plot 137 that fits best.");
   await expect(results.first()).not.toContainText("Watched");
   await expect(results.last()).toContainText("Watched");
@@ -76,7 +122,6 @@ test("a Visitor finds films by plot, and then has to wait a minute", async ({ pa
 
   await expect(page.getByRole("button", { name: /^Search again in \d+ s$/ })).toBeDisabled();
   await page.reload(); // the server holds the limit, not the page
-  await field.fill("someone relives the same day");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await searchPlots(page);
   await expect(page.getByRole("status")).toContainText("one search a minute");
 });

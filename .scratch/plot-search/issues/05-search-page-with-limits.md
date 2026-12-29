@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Publish the index and deploy the API with it
 
-**Status:** in progress
+**Status:** resolved
 
 **Owner decided (2026-12-29):** the page doesn't say which countries it leaves out (spec §12).
 
@@ -23,9 +23,9 @@
 
 ## Comments
 
-**Built (2026-12-29)** on the branch `plot-search-05-search-page`. Not merged.
+**Built and live (2026-12-29)**, merged in PR #104. One Visitor search on the live site returned 15 films and was counted.
 
-- **Before merging:** the live database needs the new table: `drizzle/0003_plot_search_usage.sql`. Without it every search fails, and the rest of the site works as before. The dev database has it.
+- **Database:** `drizzle/0003_plot_search_usage.sql` was applied to the live database before merging.
 - **Limits on real Postgres:** of 12 Visitor searches sent at once, exactly 1 passed, three times in a row. With 5 searches left in the day, exactly 5 of 12 Owner searches passed.
 - **Tried against the live API**, on desktop and at phone size: the first search took about 10 seconds because the API was asleep. The page says so after 2.5 seconds.
 - **When TMDB doesn't answer**, the page shows the films the site already has and says that some matches are missing.

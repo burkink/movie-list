@@ -1,7 +1,7 @@
 "use server";
 
-// The Owner's actions on the cards of 01 Recommendations: Save / Not now / Not interested with Undo,
-// plus the Dismissed drawer (ticket 12). They change only private data (Watchlist, Dismissals), so
+// The Owner's actions on Recommendation cards and Plot matches: Save / Not now / Not interested with
+// Undo, plus the Dismissed drawer (ticket 12). They change only private data (Watchlist, Dismissals), so
 // no public cache changes: a Refresh is the only thing that replaces a row (spec §5.3). Refresh
 // itself is a route handler, `/api/refresh/[row]`.
 import { db } from "@/db";
@@ -10,7 +10,9 @@ import {
   type DismissedFilm,
   fetchActedOn,
   fetchDismissed,
+  fetchOwnerStates,
   fetchPriorState,
+  type OwnerState,
   parsePriorState,
   type PriorState,
   removeDismissal,
@@ -58,6 +60,17 @@ export async function getActedOn(tmdbIds: unknown): Promise<ActionResult<number[
   return asOwner(async (ownerId) => {
     if (!Array.isArray(tmdbIds) || tmdbIds.length > 100) throw new InputError("Too many films.");
     return fetchActedOn(db(), ownerId, tmdbIds.map(tmdbIdOf));
+  });
+}
+
+/**
+ * What the Owner has done with each of these Plot matches. It is asked for here, not sent with the
+ * search, so the public answer never holds anything about the Watchlist or Dismissals.
+ */
+export async function getOwnerStates(tmdbIds: unknown): Promise<ActionResult<Record<number, OwnerState>>> {
+  return asOwner(async (ownerId) => {
+    if (!Array.isArray(tmdbIds) || tmdbIds.length > 100) throw new InputError("Too many films.");
+    return Object.fromEntries(await fetchOwnerStates(db(), ownerId, tmdbIds.map(tmdbIdOf)));
   });
 }
 

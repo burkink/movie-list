@@ -502,7 +502,7 @@ The Streamlit-era secrets (`APP_PASSWORD`, `GITHUB_TOKEN`, `OMDB_API_KEY`) are r
 | `ml/` scoring | Fold-in matches `implicit` on a fixture model. Exclusions are respected. Sampling is deterministic with a seed and never returns duplicates or excluded IDs. Unmatched IMDb IDs are ignored. | pytest |
 | `api/` | Auth (401), validation (422), happy path with a tiny fixture model and a tiny Plot index. Descriptions never reach the log. | pytest + FastAPI TestClient |
 | `web/` | `requireOwner()`, building the exclusion list, New-releases ranking and sampling, Snooze expiry, status transitions (watchlist → watched) | Vitest |
-| End to end | Log in → ⌘K search → add Watched → Refresh → both rows render. A Visitor runs one Plot search and has to wait for the next. | Playwright (two smoke tests) |
+| End to end | Log in → ⌘K search → add Watched → Refresh → both rows render. The Owner saves and dismisses films from a Plot search. A Visitor runs one, sees none of that, and has to wait for the next. | Playwright (three smoke tests) |
 
 ## 13. Migrating the 700 existing films
 
