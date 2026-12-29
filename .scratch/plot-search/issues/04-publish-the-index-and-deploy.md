@@ -6,14 +6,14 @@
 
 **Status:** in progress
 
-- [ ] Each run publishes one versioned release with the index, its checksum, and the Wikipedia attribution and CC BY-SA licence. It holds no MovieLens or TMDB data.
-- [ ] Nothing is published or deployed if the test searches miss the bar.
+- [x] Each run publishes one versioned release with the index, its checksum, and the Wikipedia attribution and CC BY-SA licence. It holds no MovieLens or TMDB data.
+- [x] Nothing is published or deployed if the test searches miss the bar.
 - [ ] The API image copies in a chosen index version (the latest by default) and the embedding model, and checks the checksum. Nothing is downloaded at startup. Going back to an earlier index is one manual run.
 - [ ] Train model and Deploy API still work, and keep the index that is live.
-- [ ] The deploy's smoke check also runs one plot search.
-- [ ] Recorded in the comments: image size, memory, cold start, time per search and the workflow's run time.
-- [ ] Artifact Registry stays under its free 0.5 GB. If it doesn't, only one API version is kept.
-- [ ] The measured times are used to redo the Cloud Run estimate for 400 searches a day (spec §12).
+- [x] The deploy's smoke check also runs one plot search.
+- [x] Recorded in the comments: image size, memory, cold start, time per search and the workflow's run time.
+- [x] Artifact Registry stays under its free 0.5 GB. If it doesn't, only one API version is kept.
+- [x] The measured times are used to redo the Cloud Run estimate for 400 searches a day (spec §12).
 - [x] A new ADR records why the Plot index is a public release copied into the API image.
 
 ## Comments
@@ -44,3 +44,28 @@ The publish, download, index choice and smoke-check scripts were run from the wo
 **Still to do after merging:** run **Build plot index**; record the real cold start, time per search, memory, run time and registry size; redo the Cloud Run estimate in spec §12; go back to an earlier index once, when there are two.
 
 **For ticket 10:** GitHub drops caches nobody used for 7 days, so a monthly run reads and embeds everything again. That is free, only slower. Removing old releases must never remove the live one.
+
+**Live since 2026-12-29.** The first [Build plot index run](https://github.com/burkink/movie-list/actions/runs/52471410440) passed at the first try and published [the index](https://github.com/burkink/movie-list/releases/tag/plot-index-2026-12-29-0813-bge-small-en-v1.5): 21,528 films in 88,057 passages.
+
+| | Measured on GitHub and Cloud Run |
+| --- | --- |
+| Workflow run time | 2 h 14 min: catalogue 56 min, index 76 min, deploy 1 min |
+| Image, compressed | 230 MB |
+| Index release file | 76 MB |
+| Start of a new instance | 7.3 s; versions without the index took 3 to 4 s (M1 in Docker, with the index: 1.4 s) |
+| First request after a quiet period | 7.2 s in total, against 0.24 s when awake; Google stopped the idle instance after 15 minutes |
+| One plot search | 0.23 s, from the smoke check's single search |
+| Memory | 430 MB of 1 GiB; the version without the index used 180 MB |
+| Artifact Registry | 386 MB of 500 MB, with three API versions for the moment; the clean-up rule keeps two |
+| Test searches | 23 of 28 (82%); the five missed films are the same as in ticket 02 |
+
+- **Wikipedia's limit from GitHub:** it answered "429 Too Many Requests" 51 times, about once a minute. The workflow waited as asked each time and lost nothing.
+- **Recommendations wake more slowly too.** They run in the same API, so the first one after a quiet period waits about 3 to 4 s longer than before.
+- **The bar is still tight.** One more missed film would have stopped this run.
+
+- **Found: ONNX Runtime reports to Microsoft.** Since the index went live, the library that runs the embedding model sends usage data from the API server: machine type, model file name, timings and errors. This is on by default in its official builds. By its documentation and code, search texts aren't among the data. The `plot_search` package now sets `ORT_DISABLE_TELEMETRY=1` before the library loads, which covers the API, the index build and local runs. Tried with the network blocked: with the setting, the library no longer creates its device ID and event files on a Mac, and the device ID warning seen in Cloud Run's log is gone on Linux. The live API changes with the next deploy; its start-up log should then no longer show that warning.
+
+**Two boxes stay open:**
+
+- A later deploy has to keep this index. The next change to the API, or a **Deploy API** run by hand, shows it.
+- Going back to an earlier index needs a second index, so it can be tried after the next build.
