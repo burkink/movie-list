@@ -34,7 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   const logged = JSON.stringify(log.mock.calls.flat().map(String));
-  for (const secret of [SECRET, input.description, candidate.passage]) expect(logged).not.toContain(secret);
+  for (const secret of [SECRET, input.description, candidate.passage, candidate.plot]) expect(logged).not.toContain(secret);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -44,7 +44,14 @@ describe("requestCandidates", () => {
   it("posts the search with the secret and keeps only what the page needs", async () => {
     const timeout = vi.spyOn(AbortSignal, "timeout");
     expect(await requestCandidates(input, [5])).toEqual([
-      { tmdbId: 137, passage: candidate.passage, articleUrl: candidate.article_url },
+      {
+        tmdbId: 137,
+        title: "Groundhog Day",
+        year: 1993,
+        plot: candidate.plot,
+        passage: candidate.passage,
+        articleUrl: candidate.article_url,
+      },
     ]);
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe("https://api.example.test/v1/plot-search");

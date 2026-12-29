@@ -77,24 +77,32 @@ export type PlotMatch = {
   year: number | null;
   posterPath: string | null;
   watched: boolean;
-  /** The part of the plot that fits best, from Wikipedia. */
+  /** Why it fits, by Gemini. Null where Gemini wasn't used or didn't get to it. */
+  reason: string | null;
+  /** The part of the plot that fits best, from Wikipedia. Shown when there is no reason. */
   passage: string;
   articleUrl: string;
 };
 
-export type PlotSearchOutcome =
+/** The answer to a search that found films or none: one of these as JSON on each line. */
+export type PlotSearchEvent =
   | {
-      ok: true;
-      matches: PlotMatch[];
-      /** TMDB didn't answer for some films, so better matches may be missing. */
-      incomplete: boolean;
+      type: "start";
+      /** How many matches will follow. */
+      expected: number;
       /** Seconds until this person can search again. Null for the Owner. */
       waitSeconds: number | null;
     }
-  | ({ ok: false } & Refusal)
-  | { ok: false; reason: "invalid"; message: string }
+  | { type: "match"; match: PlotMatch }
+  /** The last line. `incomplete`: TMDB didn't answer for some films, so better matches may be missing. */
+  | { type: "done"; incomplete: boolean };
+
+/** Why there is no list, sent as JSON with an error status. */
+export type PlotSearchProblem =
+  | Refusal
+  | { reason: "invalid"; message: string }
   /** The search counted, so a Visitor has to wait before trying again. */
-  | { ok: false; reason: "failed"; message: string; waitSeconds: number | null };
+  | { reason: "failed"; message: string; waitSeconds: number | null };
 
 /** Length as the API counts it: an emoji is one character. */
 export const descriptionLength = (text: string) => [...text.trim()].length;

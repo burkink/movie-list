@@ -1,6 +1,6 @@
 # Spec: Plot search
 
-Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Tickets 01 to 03 are done. Ticket 04 is live in the API, with two checks left. Ticket 05, the page, is live since 2026-12-29. Ticket 06, the Owner's buttons on it, is built but not on the site yet. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
+Status: approved by the Owner on 2026-12-25. Tickets are in [`issues/`](issues/). Tickets 01 to 03 are done. Ticket 04 is live in the API, with two checks left. Ticket 05, the page, is live since 2026-12-29. So is ticket 06, the Owner's buttons on it. Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md) or in §3.
 
 ## 1. Goals and non-goals
 
@@ -51,10 +51,10 @@ To add to `GLOSSARY.md` when building starts:
 | Countries | No films from India, China, Africa or South America. English-language co-productions stay (§5.1). |
 | Already handled films | Watched and Watchlist films stay, with a badge. Not interested and active Snoozes are hidden from the Owner. |
 | Spoilers | Allowed, with a "may contain spoilers" note |
-| EEA, UK, Switzerland | Search without Gemini |
+| EEA, UK, Switzerland, and where Google doesn't offer Gemini | Search without Gemini |
 | Storage | Nobody's searches or results are stored |
 | Hosting | The existing Cloud Run API. No new service. |
-| Budget | Free tier. Moving to paid Gemini is a key change only. |
+| Budget | Free tier. Moving to paid Gemini means turning on billing and adding the EEA, the UK and Switzerland to the list of countries. |
 
 ## 5. The Plot index
 
@@ -144,7 +144,7 @@ For the Owner, Not interested and actively snoozed films are left out in step 3,
 
 ### Without Gemini
 
-Google's terms allow "only Paid Services" for apps offered to users in the EEA, Switzerland or the UK. Requests from those places, judged by Vercel's `x-vercel-ip-country` header, skip step 5: results are in candidate order with a plot passage. A missing header counts as one of those places. These searches count towards the limits too.
+Google's terms allow "only Paid Services" for apps offered to users in the EEA, Switzerland or the UK. They also limit Gemini to Google's [available regions](https://aistudio.google.com/docs/available-regions), which leave out Russia, China, Hong Kong and Iran, among others. So the site keeps a list of allowed countries and compares it with Vercel's `x-vercel-ip-country` header. Everyone else, and anyone whose country is unknown, skips step 5: results are in candidate order with a plot passage. These searches count towards the limits too.
 
 ## 7. Limits
 
@@ -167,7 +167,7 @@ Google's terms allow "only Paid Services" for apps offered to users in the EEA, 
 - 15 results as a list: poster, title, year and reason. Placeholders show until each arrives. A film without a poster uses the existing placeholder card.
 - Everyone sees the "Watched" badge, which is already public.
 - The Owner also sees a "Saved" badge, a "Hide watched" switch, and Save / Watched / Not now / Not interested with Undo.
-- A line under the field: the search is sent to Google's Gemini, so leave out personal details; results may contain spoilers. It drops the Google part where Gemini isn't used.
+- A line under the field: the search is sent to Google's Gemini, which may use it to improve its products, so leave out personal details; results may contain spoilers. It drops the Google part where Gemini isn't used.
 - Wikipedia is credited on the page, with a link to each film's article and the CC BY-SA licence.
 
 ## 9. How we know it's better
@@ -227,8 +227,8 @@ New secrets: `GEMINI_API_KEY` and the workflow token, both on Vercel only.
 | --- | --- |
 | Gemini's free limits aren't published | Read the real ones in Google AI Studio before step 4. If they are under 400 a day, searches beyond them run without Gemini. |
 | Google may use free-tier searches to improve its products | The note on the page. The paid tier doesn't have this, at an estimated half a cent per search. |
-| Google doesn't allow apps "likely to be accessed" by under-18s | **Open: the Owner decides before step 4.** The site is aimed at adults but has no age check. |
-| Google's EEA wording doesn't cover sites that are merely reachable from there | We take the strict reading (§6) |
+| Google doesn't allow apps "likely to be accessed" by under-18s | Accepted: the Owner decided on 2026-12-29 that Visitors get Gemini too, not only the Owner. The site is aimed at adults but has no age check. The paid tier has the same rule. |
+| Visitors in the EEA, the UK and Switzerland | They search without Gemini (§6). Google's terms allow it for them only on the paid tier, and the Owner decided on 2026-12-29 to stay on the free one. The costs are in ticket 07. |
 | Cloud Run costs | Measured in step 2: a search takes about 0.25 s, so 400 a day use about 2% of the free compute. Starting an instance costs more, up to 35 CPU-seconds with the start-up boost. With a start every 15 minutes all month, the total is about 57%. The recommendations share the same free compute. The $1 budget alert stays. |
 | Public searches keep Neon awake | Only the limit check and film storage use it. Watch the monthly compute hours after launch. |
 | The API wakes slowly | Measured in step 2: a new instance starts in about 7 s. The page shows progress meanwhile. |

@@ -4,7 +4,7 @@
 
 **Blocked by:** 05: Search page for everyone, with limits
 
-**Status:** in progress
+**Status:** resolved
 
 - [x] Save, Watched, Not now and Not interested work as on **Recommendation** cards, with Undo, using the existing actions.
 - [x] Not interested and actively snoozed films are left out before the 15 are chosen, so the Owner still gets 15. An expired Snooze lets a film back in.
@@ -15,7 +15,7 @@
 
 ## Comments
 
-**Built (2026-12-29)** on the branch `plot-search-06-owner-actions`. Not merged. No database change is needed.
+**Built and live (2026-12-29)**, merged in PR #105. No database change was needed.
 
 - **Shared code:** the buttons, messages and Undo moved from the recommendation rows to `web/src/components/card-actions.tsx`, and both places use them.
 - **Privacy:** the search answer has the same fields for everyone. The Owner's page asks for "Saved" and dismissed states separately, through an action that refuses Visitors.

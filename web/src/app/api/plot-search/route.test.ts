@@ -4,7 +4,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as schema from "@/db/schema";
-import type { PlotSearchOutcome } from "@/lib/plot-search";
+import type { PlotSearchEvent } from "@/lib/plot-search";
 import { filmRow } from "@/lib/tmdb-map";
 
 const OWNER = "74071301";
@@ -38,23 +38,44 @@ function post(body: unknown = search, headers: Record<string, string> = {}) {
   );
 }
 
+/** Reads the whole answer, and checks that its lines come in order: start, the matches, done. */
 async function matchesOf(res: Response) {
-  const outcome = (await res.json()) as PlotSearchOutcome;
-  if (!outcome.ok) throw new Error(`not ok: ${JSON.stringify(outcome)}`);
-  return outcome;
+  const text = await res.text();
+  if (!res.ok) throw new Error(`not ok: ${text}`);
+  const events = text.trimEnd().split("\n").map((line) => JSON.parse(line) as PlotSearchEvent);
+  const [first, last] = [events[0], events.at(-1)!];
+  if (first.type !== "start" || last.type !== "done") throw new Error(`not complete: ${text}`);
+  const matches = events.slice(1, -1).map((event) => {
+    if (event.type !== "match") throw new Error(`not a match: ${JSON.stringify(event)}`);
+    return event.match;
+  });
+  expect(matches).toHaveLength(first.expected);
+  return { matches, incomplete: last.incomplete, waitSeconds: first.waitSeconds };
 }
+
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta/interactions";
+const gemini = vi.fn();
+const geminiAnswers = (picks: { number: number; reason: string }[]) =>
+  gemini.mockImplementation(async () => {
+    const event = { event_type: "step.delta", delta: { type: "text", text: JSON.stringify({ picks }) } };
+    return new Response(`data: ${JSON.stringify(event)}\n\n`);
+  });
 
 /** The API finds films 100, 101, … in this order. */
 function candidates(n = 30) {
-  fetchMock.mockImplementation(async () =>
-    Response.json({
+  fetchMock.mockImplementation(async (url: string | URL, init: RequestInit) => {
+    if (String(url) === GEMINI) return gemini(url, init);
+    return Response.json({
       candidates: Array.from({ length: n }, (_, i) => ({
         tmdb_id: 100 + i,
+        title: `Wikipedia title ${100 + i}`,
+        year: 1990,
+        plot: `Plot ${100 + i}`,
         passage: `Passage ${100 + i}`,
         article_url: `https://en.wikipedia.org/wiki/${100 + i}`,
       })),
-    }),
-  );
+    });
+  });
 }
 
 const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
@@ -74,11 +95,13 @@ beforeEach(async () => {
   vi.stubEnv("OWNER_GITHUB_ID", OWNER);
   vi.stubEnv("REC_API_URL", "https://api.example.test/");
   vi.stubEnv("REC_API_SECRET", "s3cret-value");
+  vi.stubEnv("GEMINI_API_KEY", "gemini-key");
   vi.stubGlobal("fetch", fetchMock);
   log = vi.spyOn(console, "error").mockImplementation(() => {});
   getSession.mockReset().mockResolvedValue({ user: { githubId: OWNER } });
   revalidateTag.mockReset();
   fetchMock.mockReset();
+  gemini.mockReset();
   candidates();
   findFilmRow
     .mockReset()
@@ -89,7 +112,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   const logged = JSON.stringify(log.mock.calls.flat().map(String));
-  for (const secret of [DESCRIPTION, "Passage", "Film 1", "s3cret-value"]) expect(logged).not.toContain(secret);
+  for (const secret of [DESCRIPTION, "Passage", "Plot 1", "Film 1", "s3cret-value", "gemini-key"]) expect(logged).not.toContain(secret);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -101,7 +124,7 @@ describe("POST /api/plot-search", () => {
     for (const body of ["not json", {}, { ...search, description: "ab" }, { ...search, genre: "Romcom" }]) {
       const res = await post(body);
       expect(res.status).toBe(400);
-      expect(await res.json()).toMatchObject({ ok: false, reason: "invalid" });
+      expect(await res.json()).toMatchObject({ reason: "invalid" });
     }
     expect(await usage()).toBeUndefined();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -109,7 +132,7 @@ describe("POST /api/plot-search", () => {
 
   it("gives a Visitor 15 films in the API's order, stored and with their passages", async () => {
     const res = await post();
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("no-store, no-transform");
     const { matches, incomplete, waitSeconds } = await matchesOf(res);
     expect(matches.map((m) => m.tmdbId)).toEqual(range(100, 15));
     expect(matches[0]).toEqual({
@@ -118,6 +141,7 @@ describe("POST /api/plot-search", () => {
       year: 1999,
       posterPath: "/100.jpg",
       watched: false,
+      reason: null,
       passage: "Passage 100",
       articleUrl: "https://en.wikipedia.org/wiki/100",
     });
@@ -155,7 +179,7 @@ describe("POST /api/plot-search", () => {
     findFilmRow.mockRejectedValue(new Error("down"));
     const res = await post();
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ ok: false, reason: "failed", message: "TMDB didn't answer", waitSeconds: 60 });
+    expect(await res.json()).toEqual({ reason: "failed", message: "TMDB didn't answer", waitSeconds: 60 });
     expect(await usage()).toEqual({ v: 1, o: 0 });
   });
 
@@ -203,7 +227,7 @@ describe("POST /api/plot-search", () => {
     await pg.query("insert into user_films (user_id, tmdb_id, status) values ($1, 100, 'watchlist')", [OWNER]);
     const { matches } = await matchesOf(await post(search, COOKIE));
     expect(Object.keys(matches[0]).sort()).toEqual(
-      ["articleUrl", "passage", "posterPath", "title", "tmdbId", "watched", "year"], // no "saved"
+      ["articleUrl", "passage", "posterPath", "reason", "title", "tmdbId", "watched", "year"], // no "saved"
     );
   });
 
@@ -212,7 +236,7 @@ describe("POST /api/plot-search", () => {
     fetchMock.mockClear();
     const res = await post();
     expect(res.status).toBe(429);
-    expect(await res.json()).toEqual({ ok: false, reason: "too-soon", waitSeconds: expect.any(Number) });
+    expect(await res.json()).toEqual({ reason: "too-soon", waitSeconds: expect.any(Number) });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(await usage()).toEqual({ v: 1, o: 0 });
   });
@@ -235,7 +259,6 @@ describe("POST /api/plot-search", () => {
     const res = await post();
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({
-      ok: false,
       reason: "failed",
       message: "the search service took too long",
       waitSeconds: 60,
@@ -248,10 +271,87 @@ describe("POST /api/plot-search", () => {
     try {
       const res = await post();
       expect(res.status).toBe(503);
-      expect(await res.json()).toEqual({ ok: false, reason: "failed", message: "something went wrong", waitSeconds: null });
+      expect(await res.json()).toEqual({ reason: "failed", message: "something went wrong", waitSeconds: null });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       await pg.exec("alter table gone rename to plot_search_usage");
     }
+  });
+
+  describe("with Gemini", () => {
+    const US = { "x-vercel-ip-country": "US" };
+    const pick = (number: number) => ({ number, reason: `Reason ${number}` });
+
+    it("shows Gemini's picks first, best first, from all 30 candidates", async () => {
+      geminiAnswers([30, 2, ...range(3, 13)].map(pick));
+      const { matches, incomplete } = await matchesOf(await post(search, US));
+      expect(matches.map((m) => m.tmdbId)).toEqual([129, 101, ...range(102, 13)]);
+      expect(matches[0]).toMatchObject({ title: "Film 129", reason: "Reason 30", passage: "Passage 129" });
+      expect(incomplete).toBe(false);
+      expect(gemini).toHaveBeenCalledOnce();
+    });
+
+    it("sends Gemini the search and the Plot index's text, nothing from TMDB or about the Owner", async () => {
+      geminiAnswers([]);
+      await pg.query("insert into films (tmdb_id, title) values (100, 'Watched by the Owner'), (101, 'Dismissed')");
+      await pg.query("insert into user_films (user_id, tmdb_id, status) values ($1, 100, 'watched')", [OWNER]);
+      await pg.query("insert into dismissals (user_id, tmdb_id, kind) values ($1, 101, 'never')", [OWNER]);
+      await matchesOf(await post(search, { ...US, ...COOKIE }));
+      const { input } = JSON.parse(gemini.mock.calls[0][1].body);
+      expect(JSON.parse(input)).toEqual({
+        films: range(100, 30).map((id, i) => ({ number: i + 1, title: `Wikipedia title ${id}`, year: 1990, plot: `Plot ${id}` })),
+        search: DESCRIPTION,
+      });
+    });
+
+    it("fills up with the next best candidates when Gemini stops early", async () => {
+      geminiAnswers([pick(20), pick(1), pick(1), pick(31)]);
+      const { matches } = await matchesOf(await post(search, US));
+      expect(matches.map((m) => m.tmdbId)).toEqual([119, 100, ...range(101, 13)]);
+      expect(matches.map((m) => m.reason)).toEqual(["Reason 20", "Reason 1", ...Array(13).fill(null)]);
+    });
+
+    it("shows the usual 15 when Gemini fails, without asking again", async () => {
+      gemini.mockResolvedValue(Response.json({ error: { code: "quota_exceeded" } }, { status: 429 }));
+      const { matches } = await matchesOf(await post(search, US));
+      expect(matches.map((m) => m.tmdbId)).toEqual(range(100, 15));
+      expect(gemini).toHaveBeenCalledOnce();
+    });
+
+    it("numbers only the films it can show", async () => {
+      const found = findFilmRow.getMockImplementation()!;
+      findFilmRow.mockImplementation(async (id: number) => (id === 100 ? null : found(id)));
+      geminiAnswers([pick(1)]);
+      expect((await matchesOf(await post(search, US))).matches[0]).toMatchObject({ tmdbId: 101, reason: "Reason 1" });
+    });
+
+    it("asks for no more films than there are, and not at all when there are none", async () => {
+      candidates(3);
+      geminiAnswers([pick(3)]);
+      expect((await matchesOf(await post(search, { ...US, ...COOKIE }))).matches.map((m) => m.tmdbId)).toEqual([102, 100, 101]);
+      candidates(0);
+      expect((await matchesOf(await post(search, { ...US, ...COOKIE }))).matches).toEqual([]);
+      expect(gemini).toHaveBeenCalledOnce();
+    });
+
+    it.each(["DE", "NO", "CH", "GB", "RU", "XX", ""])("never asks Gemini for someone in %j", async (country) => {
+      const { matches } = await matchesOf(await post(search, { "x-vercel-ip-country": country }));
+      expect(matches.map((m) => m.reason)).toEqual(Array(15).fill(null));
+      expect(gemini).not.toHaveBeenCalled();
+      expect(await usage()).toEqual({ v: 1, o: 0 }); // counts all the same
+    });
+
+    it("stops Gemini when the person leaves", async () => {
+      let signal!: AbortSignal;
+      gemini.mockImplementation((_url, init: RequestInit) => {
+        signal = init.signal!;
+        return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+      });
+      const reader = (await post(search, US)).body!.getReader();
+      await reader.read(); // the start, sent before Gemini is asked
+      await vi.waitFor(() => expect(gemini).toHaveBeenCalled());
+      await reader.cancel();
+      expect(signal.aborted).toBe(true);
+    });
   });
 });

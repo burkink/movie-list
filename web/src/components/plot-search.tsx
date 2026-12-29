@@ -8,6 +8,7 @@ import { CardActions, useCardActions } from "@/components/card-actions";
 import { Poster } from "@/components/film-card";
 import { useOwnerTools, useWatchedChanges } from "@/components/owner-tools";
 import type { OwnerState, PriorState } from "@/lib/dismissals";
+import { readLines } from "@/lib/lines";
 import {
   DESCRIPTION_MAX,
   DESCRIPTION_MIN,
@@ -16,8 +17,9 @@ import {
   PLOT_GENRES,
   PLOT_LANGUAGES,
   type PlotMatch,
+  type PlotSearchEvent,
   type PlotSearchInput,
-  type PlotSearchOutcome,
+  type PlotSearchProblem,
 } from "@/lib/plot-search";
 import type { RecCard } from "@/lib/recs-mutations";
 
@@ -26,17 +28,36 @@ const SLOW_MS = 2_500;
 
 const EMPTY: PlotSearchInput = { description: "", decade: null, genre: null, language: null, hiddenGems: false };
 
-async function requestSearch(input: PlotSearchInput): Promise<PlotSearchOutcome> {
+const NO_ANSWER: PlotSearchProblem = { reason: "failed", message: "the site didn't answer", waitSeconds: null };
+
+/**
+ * Sends the search and passes on each part of the answer as it arrives. Returns why there is none, or
+ * null. Throws when the connection breaks halfway.
+ */
+async function requestSearch(
+  input: PlotSearchInput,
+  onEvent: (event: PlotSearchEvent) => void,
+): Promise<PlotSearchProblem | null> {
+  let body: ReadableStream<Uint8Array>;
   try {
     const res = await fetch("/api/plot-search", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(input),
     });
-    return (await res.json()) as PlotSearchOutcome;
+    if (!res.ok || !res.body) return (await res.json()) as PlotSearchProblem;
+    body = res.body;
   } catch {
-    return { ok: false, reason: "failed", message: "the site didn't answer", waitSeconds: null };
+    return NO_ANSWER;
   }
+  let finished = false;
+  for await (const line of readLines(body)) {
+    const event = JSON.parse(line) as PlotSearchEvent;
+    onEvent(event);
+    finished = event.type === "done";
+  }
+  if (!finished) throw new Error("The answer stopped early.");
+  return null;
 }
 
 /** Seconds left of a wait, and the function that starts one. Counts on the browser's own clock. */
@@ -63,17 +84,16 @@ function reopeningTime(iso: string): string {
 }
 
 /** The words under the field after a search that brought no new results. */
-function explain(outcome: PlotSearchOutcome): string | null {
-  if (outcome.ok) return outcome.incomplete ? "TMDB didn't answer for some films, so a few matches are missing." : null;
-  switch (outcome.reason) {
+function explain(problem: PlotSearchProblem): string {
+  switch (problem.reason) {
     case "too-soon":
       return "Someone searched less than a minute ago. The limit is one search a minute for all visitors together.";
     case "day-used-up":
-      return `Today's searches are used up. Search reopens on ${reopeningTime(outcome.reopensAt)}, your time.`;
+      return `Today's searches are used up. Search reopens on ${reopeningTime(problem.reopensAt)}, your time.`;
     case "invalid":
-      return outcome.message;
+      return problem.message;
     case "failed":
-      return `Couldn't search: ${outcome.message}. Your description is still here, so you can try again.`;
+      return `Couldn't search: ${problem.message}. Your description is still here, so you can try again.`;
   }
 }
 
@@ -84,7 +104,7 @@ function stateFrom({ watchlistSince, dismissal }: PriorState): OwnerState | null
 }
 
 /**
- * What the Owner has done with each result: read from the server when results arrive and when the
+ * What the Owner has done with each result: read from the server when all results are in and when the
  * page is shown again, then kept up to date with what they do here. Visitors only see "watched",
  * which comes with the results.
  */
@@ -120,15 +140,28 @@ function useOwnerStates(matches: PlotMatch[] | undefined) {
   return { isOwner, stateOf, set };
 }
 
-/** The Plot search form and its results. What was typed stays in this component and in one POST. */
-export function PlotSearch() {
+type SearchResults = {
+  description: string;
+  matches: PlotMatch[];
+  /** Matches still on their way. */
+  coming: number;
+};
+
+/**
+ * The Plot search form and its results. What was typed stays in this component and in one POST.
+ * `note` says where a search goes: that depends on the country, which only the server knows.
+ */
+export function PlotSearch({ note }: { note: ReactNode }) {
   const [input, setInput] = useState(EMPTY);
-  const [searching, setSearching] = useState(false);
+  // "finding" until the site knows which films fit, then "reading" while matches arrive.
+  const [phase, setPhase] = useState<"idle" | "finding" | "reading">("idle");
   const [slow, setSlow] = useState(false);
-  const [outcome, setOutcome] = useState<PlotSearchOutcome | null>(null);
-  const [results, setResults] = useState<{ description: string; matches: PlotMatch[] } | null>(null);
+  /** What to say about the last search, if anything. */
+  const [remark, setRemark] = useState<string | null>(null);
+  const [results, setResults] = useState<SearchResults | null>(null);
   const [hideWatched, setHideWatched] = useState(false);
-  const owner = useOwnerStates(results?.matches);
+  const searching = phase !== "idle";
+  const owner = useOwnerStates(searching ? undefined : results?.matches);
   const [wait, startWait] = useCountdown();
   const hintId = useId();
   const form = useRef<HTMLFormElement>(null);
@@ -144,13 +177,13 @@ export function PlotSearch() {
   }, [results]);
 
   useEffect(() => {
-    if (!searching) return;
+    if (phase !== "finding") return;
     const timer = setTimeout(() => setSlow(true), SLOW_MS);
     return () => {
       clearTimeout(timer);
       setSlow(false);
     };
-  }, [searching]);
+  }, [phase]);
 
   const length = descriptionLength(input.description);
   const usable = length >= DESCRIPTION_MIN && length <= DESCRIPTION_MAX;
@@ -160,16 +193,38 @@ export function PlotSearch() {
   async function search(event: FormEvent) {
     event.preventDefault();
     if (!usable || searching || wait > 0) return;
-    setSearching(true);
-    setOutcome(null);
-    const next = await requestSearch(input);
-    setOutcome(next);
-    if (next.ok) {
-      showResults.current = true;
-      setResults({ description: input.description.trim(), matches: next.matches });
+    setPhase("finding");
+    setRemark(null);
+    let found = 0;
+
+    function onEvent(event: PlotSearchEvent) {
+      switch (event.type) {
+        case "start":
+          showResults.current = true;
+          setResults({ description: input.description.trim(), matches: [], coming: event.expected });
+          setPhase("reading");
+          if (event.waitSeconds !== null) startWait(event.waitSeconds);
+          break;
+        case "match":
+          found += 1;
+          setResults((prev) => prev && { ...prev, matches: [...prev.matches, event.match], coming: prev.coming - 1 });
+          break;
+        case "done":
+          if (event.incomplete) setRemark("TMDB didn't answer for some films, so a few matches are missing.");
+      }
     }
-    if ("waitSeconds" in next && next.waitSeconds !== null) startWait(next.waitSeconds);
-    setSearching(false);
+
+    try {
+      const problem = await requestSearch(input, onEvent);
+      if (problem) {
+        setRemark(explain(problem));
+        if ("waitSeconds" in problem && problem.waitSeconds !== null) startWait(problem.waitSeconds);
+      }
+    } catch {
+      setRemark(found > 0 ? "The connection broke, so some matches are missing." : explain(NO_ANSWER));
+      setResults((prev) => (found > 0 && prev ? { ...prev, coming: 0 } : null));
+    }
+    setPhase("idle");
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -179,11 +234,11 @@ export function PlotSearch() {
     form.current?.requestSubmit();
   }
 
-  const message = searching
-    ? slow
-      ? "The search service is waking up. This takes about 10 seconds."
-      : "Searching…"
-    : outcome && explain(outcome);
+  const message = {
+    finding: slow ? "The search service is waking up. This takes about 10 seconds." : "Searching…",
+    reading: "Reading the plots…",
+    idle: remark,
+  }[phase];
 
   return (
     <>
@@ -206,7 +261,7 @@ export function PlotSearch() {
           className="block w-full resize-y rounded-xl border border-rule bg-surface px-4 py-3 text-lg text-foreground placeholder:text-muted"
         />
         <div className="mt-2 flex items-start justify-between gap-4 text-sm text-muted">
-          <p id={hintId}>Results quote the plot, so they may contain spoilers. Searches aren&rsquo;t stored.</p>
+          <p id={hintId} className="min-h-10">{note}</p>
           <p className={`shrink-0 tabular-nums ${length > DESCRIPTION_MAX ? "text-foreground" : ""}`}>
             <span className="sr-only">Characters used: </span>
             {length}/{DESCRIPTION_MAX}
@@ -259,11 +314,11 @@ export function PlotSearch() {
 
       <p role="status" className="mt-4 min-h-6 max-w-3xl text-foreground">
         {message}
-        {!searching && outcome?.ok ? <span className="sr-only">{outcome.matches.length} films found.</span> : null}
+        {!searching && !remark && results ? <span className="sr-only">{results.matches.length} films found.</span> : null}
       </p>
 
-      {searching ? (
-        <Placeholders />
+      {phase === "finding" ? (
+        <Placeholders count={5} className="mt-6 max-w-3xl divide-y divide-rule" />
       ) : results ? (
         <section ref={resultsSection} aria-labelledby={`${hintId}-results`} className="scroll-mt-28 pt-4 sm:scroll-mt-16">
           <Results
@@ -283,6 +338,7 @@ function Results({
   headingId,
   description,
   matches,
+  coming,
   owner: { isOwner, stateOf, set },
   hideWatched,
   onHideWatched,
@@ -290,6 +346,7 @@ function Results({
   headingId: string;
   description: string;
   matches: PlotMatch[];
+  coming: number;
   owner: ReturnType<typeof useOwnerStates>;
   hideWatched: boolean;
   onHideWatched: (hide: boolean) => void;
@@ -308,12 +365,16 @@ function Results({
   const kept = matches.filter((film) => stateOf(film) !== "dismissed");
   const shown = isOwner && hideWatched ? kept.filter((film) => stateOf(film) !== "watched") : kept;
   const count = shown.length === 0 ? "No films" : shown.length === 1 ? "1 film" : `${shown.length} films`;
+  const explained = matches.some((film) => film.reason);
 
   return (
     <>
       <h2 id={headingId} className="max-w-3xl font-serif text-2xl break-words text-foreground sm:text-3xl">
-        {count} for <em className="text-muted">“{description}”</em>
+        {coming > 0 ? "Films" : count} for <em className="text-muted">“{description}”</em>
       </h2>
+      {explained ? (
+        <p className="mt-3 text-sm text-muted">Google&rsquo;s Gemini chose these and wrote the reasons, so they can be wrong.</p>
+      ) : null}
       {isOwner && kept.some((film) => stateOf(film) === "watched") ? (
         <label className="mt-4 flex w-fit items-center gap-2.5 text-sm text-foreground">
           <input
@@ -325,7 +386,7 @@ function Results({
           Hide watched
         </label>
       ) : null}
-      {shown.length === 0 ? (
+      {shown.length === 0 && coming === 0 ? (
         <p className="mt-3 text-muted">
           {matches.length === 0
             ? "Try fewer filters or other words."
@@ -345,6 +406,7 @@ function Results({
               onWatched={(card) => openMarkWatched(card, { seenBefore: true })}
             />
           ))}
+          <Placeholders count={coming} />
         </ol>
       )}
     </>
@@ -413,19 +475,25 @@ function Match({
             </span>
           ) : null}
         </p>
-        <blockquote className={`mt-3 text-sm leading-relaxed text-foreground ${open ? "" : "line-clamp-4"}`}>
-          {film.passage}
-        </blockquote>
+        {film.reason ? (
+          <p className="mt-3 leading-relaxed break-words text-foreground">{film.reason}</p>
+        ) : (
+          <blockquote className={`mt-3 text-sm leading-relaxed text-foreground ${open ? "" : "line-clamp-4"}`}>
+            {film.passage}
+          </blockquote>
+        )}
         <p className="mt-2 flex flex-wrap items-baseline gap-x-4 text-sm text-muted">
-          <button
-            type="button"
-            onClick={() => setOpen(!open)}
-            aria-expanded={open}
-            aria-label={`${open ? "Show less" : "Show more"} of the plot of ${film.title}`}
-            className="min-h-6 underline underline-offset-4 hover:text-foreground"
-          >
-            {open ? "Show less" : "Show more"}
-          </button>
+          {film.reason ? null : (
+            <button
+              type="button"
+              onClick={() => setOpen(!open)}
+              aria-expanded={open}
+              aria-label={`${open ? "Show less" : "Show more"} of the plot of ${film.title}`}
+              className="min-h-6 underline underline-offset-4 hover:text-foreground"
+            >
+              {open ? "Show less" : "Show more"}
+            </button>
+          )}
           <a
             href={film.articleUrl}
             target="_blank"
@@ -450,21 +518,25 @@ function Match({
   );
 }
 
-function Placeholders() {
-  return (
-    <div aria-hidden className="mt-6 max-w-3xl divide-y divide-rule">
-      {Array.from({ length: 5 }, (_, i) => (
-        <div key={i} className={ROW}>
-          <div className="aspect-[2/3] w-full animate-pulse rounded-lg bg-surface" />
-          <div>
-            <div className="h-6 w-1/2 animate-pulse rounded bg-surface" />
-            <div className="mt-2 h-4 w-16 animate-pulse rounded bg-surface" />
-            <div className="mt-4 h-4 w-full animate-pulse rounded bg-surface" />
-            <div className="mt-2 h-4 w-full animate-pulse rounded bg-surface" />
-            <div className="mt-2 h-4 w-2/3 animate-pulse rounded bg-surface" />
-          </div>
-        </div>
-      ))}
-    </div>
+/** Grey rows for matches on their way: rows of the results list, or a list of their own. */
+function Placeholders({ count, className }: { count: number; className?: string }) {
+  const rows = Array.from({ length: count }, (_, i) => (
+    <li key={i} aria-hidden className={ROW}>
+      <div className="aspect-[2/3] w-full animate-pulse rounded-lg bg-surface" />
+      <div>
+        <div className="h-6 w-1/2 animate-pulse rounded bg-surface" />
+        <div className="mt-2 h-4 w-16 animate-pulse rounded bg-surface" />
+        <div className="mt-4 h-4 w-full animate-pulse rounded bg-surface" />
+        <div className="mt-2 h-4 w-full animate-pulse rounded bg-surface" />
+        <div className="mt-2 h-4 w-2/3 animate-pulse rounded bg-surface" />
+      </div>
+    </li>
+  ));
+  return className ? (
+    <ul aria-hidden className={className}>
+      {rows}
+    </ul>
+  ) : (
+    rows
   );
 }

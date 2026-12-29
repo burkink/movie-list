@@ -98,6 +98,7 @@ Everything runs on free plans; the only card on file is Google's.
 | Neon Free | Postgres | A production and a dev branch, plus a separate empty project for the browser test |
 | Google Cloud Run and Artifact Registry | The API and its images | `./scripts/setup_gcp.sh` walks through it, with a $1 budget alert |
 | GitHub Actions | CI, training, deploys | Variables `GCP_*` and `NEON_E2E_PROJECT_ID`; secrets `REC_API_SECRET`, `TMDB_API_KEY`, `NEON_E2E_API_KEY` |
+| Gemini API, free tier | Picks and explains Plot search results, outside the EEA, the UK and Switzerland ([ADR 0007](docs/adr/0007-gemini-free-tier-for-public-search.md)) | A key from a project without billing, on Vercel |
 | TMDB API | Search, details, posters | A free key for non-commercial use |
 
 ## Credits

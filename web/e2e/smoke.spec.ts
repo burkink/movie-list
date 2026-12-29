@@ -64,6 +64,10 @@ test("the Owner logs in, adds a film from search and refreshes the recommendatio
 });
 
 test("the Owner saves and dismisses films from a plot search", async ({ page }) => {
+  // Vercel says where a request comes from. Gemini explains searches from the US.
+  await page.route("http://localhost:3100/**", async (route) =>
+    route.continue({ headers: { ...(await route.request().allHeaders()), "x-vercel-ip-country": "US" } }),
+  );
   await logIn(page);
   await page.goto("/search");
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
@@ -72,6 +76,9 @@ test("the Owner saves and dismisses films from a plot search", async ({ page }) 
   const groundhogDay = results.filter({ hasText: "Groundhog Day" });
   const backToTheFuture = results.filter({ hasText: "Back to the Future" });
   await expect(results).toHaveCount(3);
+  await expect(page.getByText("Your search goes to Google’s Gemini")).toBeVisible();
+  await expect(results.first()).toContainText("Gemini's reason for Film 693134.");
+  await expect(results.last()).toContainText("The part of plot 137 that fits best."); // Gemini left it out
 
   await page.getByRole("button", { name: "Save Groundhog Day to the Watchlist" }).click();
   await expect(groundhogDay.getByText("Saved", { exact: true })).toBeVisible();
@@ -101,6 +108,7 @@ test("a Visitor finds films by plot, and then has to wait a minute", async ({ pa
   await page.goto("/");
   await page.getByRole("navigation").getByRole("link", { name: "Plot search" }).click();
   await searchPlots(page);
+  await expect(page.getByText("Gemini")).toHaveCount(0); // no country, so no Gemini
 
   // The Owner saved the first film and dismissed the second, and none of that shows here.
   const results = page.getByRole("region", { name: /^3 films for/ }).getByRole("listitem");
