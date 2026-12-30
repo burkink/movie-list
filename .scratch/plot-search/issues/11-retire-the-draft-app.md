@@ -8,9 +8,9 @@
 
 **Owner steps (manual):** forward kburkin-movie-search.app to `/search`, delete its server and turn off the domain's automatic renewal. **Don't delete its Gemini and TMDB keys: this site uses the same ones.** The steps are in the comments.
 
-- [ ] The Owner has used `/search` for a while and agrees the draft can go.
+- [x] The Owner has used `/search` for a while and agrees the draft can go.
 - [x] The draft's README links to the new page and says it is retired. Then the repo is archived, not deleted.
-- [ ] The address no longer serves the draft, and no hosting or domain charge is left.
+- [x] The address no longer serves the draft, and no hosting or domain charge is left.
 - [x] This repo's README describes Plot search: how it works, how to run it locally, its limits, and the Wikipedia and Gemini setup.
 - [ ] After a month live, Neon's compute hours, Cloud Run's cost and Gemini's usage in AI Studio are checked against the free limits and recorded here.
 
@@ -22,8 +22,8 @@
 
 - **Step 5 is done:** the draft's repo has the notice and the new link, and is archived.
 - **Steps 1 and 2:** the address and `www` forward over HTTPS, but to the site's main page, not to `/search`.
-- **Step 3:** the server at 206.189.30.92 no longer answers. Whether it is destroyed or only switched off can only be seen in DigitalOcean.
-- **Step 4:** not confirmed.
+- **Steps 3 and 4 are done,** as the Owner confirmed: the server is destroyed and automatic renewal is off. The address forwards until 2027-07-21.
+- **Left:** the cost check after a month live, around the end of January 2027.
 
 What the draft consists of:
 
