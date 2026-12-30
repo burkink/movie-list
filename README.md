@@ -5,8 +5,9 @@ My personal film log and what to watch next: **[movie-list-tawny-alpha.vercel.ap
 - **Watched**: every film I've seen, with a 👍 for the ones I liked. Sort, filter and scroll through all of them.
 - **Recommendations**: two rows, refreshed when I ask for it. *For you* matches films up to 2023 to my taste. *New releases* finds films from 2024 on that are similar to ones I liked recently.
 - **Stats**: films per month, genres, decades and directors.
+- **[Plot search](https://movie-list-tawny-alpha.vercel.app/search)**: describe a film in your own words and get 15 that fit, with a reason for each.
 
-Anyone can browse. Only I can log in, add films with ⌘K, keep a watchlist and dismiss recommendations.
+Anyone can browse and search. Only I can log in, add films with ⌘K, keep a watchlist and dismiss recommendations.
 
 ## How it works
 
@@ -16,10 +17,15 @@ flowchart LR
     Web --> DB[("Neon Postgres")]
     Web --> TMDB["TMDB API: search, details, new releases"]
     Web --> API["api/: FastAPI on Cloud Run"]
+    Web --> Gemini["Gemini: picks and explains Plot search results"]
     subgraph training["Train model (GitHub Actions, by hand)"]
         ML["MovieLens ratings"] --> ALS["ml/: ALS training"]
     end
     ALS -- "model baked into the image" --> API
+    subgraph index["Build Plot index (GitHub Actions, monthly)"]
+        Wiki["Wikipedia and Wikidata"] --> Build["search/: Plot index"]
+    end
+    Build -- "index baked into the image" --> API
 ```
 
 | Folder | What it is |
@@ -29,11 +35,18 @@ flowchart LR
 | `ml/` | `movie_recs`: trains the model on MovieLens and holds the scoring code the API uses |
 | `search/` | `plot_search`: builds and searches the Plot index for the site's `/search` page ([spec](.scratch/plot-search/spec.md)) |
 | `docs/adr/`, `GLOSSARY.md` | Decisions and vocabulary |
-| `.scratch/site-revamp/` | The spec and the tickets it was built from |
+| `.scratch/` | Specs and tickets: `site-revamp/` for the site, `plot-search/` for Plot search |
 
 **For you.** An ALS model ([`implicit`](https://github.com/benfred/implicit)) is trained on 32 million MovieLens ratings. On a refresh, the site sends the watched films to the API, which works out a taste profile from them and samples from the best matches. The API stores nothing.
 
 **New releases.** MovieLens ends in October 2023, so newer films come from TMDB's lists of films similar to the ones I liked recently.
+
+**Plot search.** The Plot index holds about 21,500 films with their plots from Wikipedia. The API compares a description with the plots by meaning and by keywords, prefers better-known films unless *Hidden gems* is on, and returns 30 candidates. Gemini picks the 15 that fit best and says why.
+
+- **Limits**: Visitors share one search a minute, and there are 400 searches a day in total, 50 of them kept for me. Opening an example search doesn't count.
+- **Without Gemini**: in the EEA, the UK and Switzerland, or when Gemini doesn't answer, results show a passage of the plot instead of a reason.
+- **Left out**: films without a long enough plot on English Wikipedia, films with articles in fewer than 10 languages that I haven't watched, and most films from the countries in the [spec](.scratch/plot-search/spec.md) (§5.1).
+- **Privacy**: searches aren't stored on the site. On Gemini's free tier, Google may use them to improve its products.
 
 ## Run it locally
 
